@@ -32,12 +32,12 @@ class OCRActionMixin:
 
         if not is_available():
             self._show_ocr_error(
-                "EasyOCR не установлен.\n\n"
+                "RapidOCR не установлен.\n\n"
                 "Установите:\n"
-                "python -m pip install easyocr\n\n"
+                "python -m pip install rapidocr_onnxruntime\n\n"
                 "Первый запуск скачивает модели распознавания.\n"
                 "Для первой загрузки нужен интернет.",
-                status="EasyOCR недоступен",
+                status="RapidOCR недоступен",
             )
             return
 
@@ -75,7 +75,7 @@ class OCRActionMixin:
             text, ms = recognize_text(img)
 
         except Exception as exc:
-            L.exception(f"Ошибка EasyOCR: {exc!r}")
+            L.exception(f"Ошибка RapidOCR: {exc!r}")
             self._ocr_after(
                 0,
                 lambda e=str(exc): self._ocr_finish_error(e),
@@ -256,7 +256,7 @@ class OCRActionMixin:
         )
 
     def _show_ocr_error(self, err, status="Ошибка OCR"):
-        msg = f"Ошибка EasyOCR:\n\n{err}"
+        msg = f"Ошибка RapidOCR:\n\n{err}"
 
         L.error(f"OCR: {err}")
 

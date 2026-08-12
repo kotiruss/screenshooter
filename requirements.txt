@@ -3,6 +3,5 @@ Pillow>=10.0.0
 mss>=9.0.0
 pystray>=0.19.5
 
-# OCR-распознавание текста.
-# Внимание: easyocr устанавливает torch/torchvision и может быть большим.
-easyocr>=1.7.2
+# OCR-распознавание текста (RapidOCR на ONNXRuntime).
+rapidocr_onnxruntime>=1.3.0

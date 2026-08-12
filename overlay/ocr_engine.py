@@ -6,27 +6,25 @@ from PIL import Image
 
 import logger as L
 
-_reader = None
+_engine = None
 _lock = threading.Lock()
 _warmup_done = threading.Event()
-
-OCR_LANGS = ["ru", "en"]
 
 
 def is_available():
     """
-    Быстрая проверка, установлен ли easyocr.
-    Не импортирует тяжёлый easyocr полностью.
+    Быстрая проверка, установлен ли rapidocr_onnxruntime.
+    Не импортирует тяжёлый rapidocr полностью.
     """
     try:
-        return importlib.util.find_spec("easyocr") is not None
+        return importlib.util.find_spec("rapidocr_onnxruntime") is not None
     except Exception:
         return False
 
 
 def warmup():
     """
-    Фоновая предзагрузка EasyOCR: создаёт reader и прогоняет одно
+    Фоновая предзагрузка RapidOCR: создаёт engine и прогоняет одно
     распознавание на пустой картинке, чтобы при первом реальном OCR
     модели уже были загружены.
     Вызывается в отдельном потоке, не в главном потоке UI.
@@ -35,17 +33,17 @@ def warmup():
 
     try:
         if not is_available():
-            L.info("OCR прогрев пропущен: easyocr не установлен")
+            L.info("OCR прогрев пропущен: rapidocr_onnxruntime не установлен")
             return
 
-        reader = _get_reader()
+        engine = _get_engine()
 
         import numpy as np
 
         # Пустое изображение: провоцирует полную загрузку детектора
         # и распознавателя, включая скачивание моделей при первом запуске.
         blank = np.zeros((64, 64, 3), dtype=np.uint8)
-        reader.readtext(blank, detail=1)
+        engine(blank)
 
     except Exception as exc:
         L.warning(f"OCR прогрев не удался: {exc!r}")
@@ -75,31 +73,25 @@ def is_warmup_done():
     return _warmup_done.is_set()
 
 
-def _get_reader():
+def _get_engine():
     """
-    Лениво создаёт EasyOCR reader один раз.
+    Лениво создаёт RapidOCR engine один раз.
     Выполняется в рабочем потоке, не в главном потоке UI.
     """
-    global _reader
+    global _engine
 
     with _lock:
-        if _reader is None:
-            import easyocr
+        if _engine is None:
+            from rapidocr_onnxruntime import RapidOCR
 
-            # gpu=False — безопасный CPU-режим.
-            # verbose=False — меньше мусора в консоли/логах.
-            _reader = easyocr.Reader(
-                OCR_LANGS,
-                gpu=False,
-                verbose=False,
-            )
+            _engine = RapidOCR()
 
-        return _reader
+        return _engine
 
 
 def recognize_text(pil_img):
     """
-    Распознаёт текст на PIL-изображении.
+    Распознаёт текст на PIL-изображении с помощью RapidOCR.
     Возвращает:
         text: str
         elapsed_ms: int
@@ -127,78 +119,20 @@ def recognize_text(pil_img):
 
     arr = np.asarray(img)
 
-    # EasyOCR/OpenCV обычно ожидает BGR.
-    arr = arr[:, :, ::-1].copy()
+    engine = _get_engine()
 
-    reader = _get_reader()
+    res, _ = engine(arr)
 
-    # detail=1 — возвращает (bbox, text, confidence) для каждого слова.
-    # Без координат EasyOCR отдаёт слова по одному, и их нельзя склеить в строки.
-    raw = reader.readtext(
-        arr,
-        detail=1,
-    )
+    if not res:
+        return "", int((time.perf_counter() - t0) * 1000)
 
-    items = []
+    lines = []
+    for line in res:
+        text = str(line[1]).strip()
+        if text:
+            lines.append(text)
 
-    for bbox, text, _conf in raw:
-        text = str(text).strip()
-        if not text:
-            continue
-
-        xs = [p[0] for p in bbox]
-        ys = [p[1] for p in bbox]
-
-        items.append({
-            "text": text,
-            "cx": (min(xs) + max(xs)) / 2,
-            "cy": sum(ys) / len(ys),
-            "h": max(ys) - min(ys),
-        })
-
-    result = "\n".join(_group_words_into_lines(items))
+    result = "\n".join(lines)
     elapsed_ms = int((time.perf_counter() - t0) * 1000)
 
     return result, elapsed_ms
-
-
-def _group_words_into_lines(items, tol_ratio=0.5):
-    """
-    Объединяет слова в строки по вертикальному положению.
-
-    EasyOCR часто распознаёт каждое слово отдельным боксом, особенно при
-    широких интервалах между словами. Без этой склейки каждая строка
-    распадается на «одно слово с новой строки».
-
-    Порог: слово относится к строке, если его центр по Y отличается от
-    центра строки не более чем на tol_ratio от высоты бОльшего слова.
-    Слова одной строки отличаются по Y на доли высоты, соседние строки —
-    минимум на полную высоту.
-    """
-    if not items:
-        return []
-
-    lines = []
-
-    for it in sorted(items, key=lambda w: w["cy"]):
-        placed = False
-
-        for line in lines:
-            line_cy = sum(w["cy"] for w in line) / len(line)
-            line_h = max(w["h"] for w in line)
-
-            if abs(it["cy"] - line_cy) <= max(line_h, it["h"]) * tol_ratio:
-                line.append(it)
-                placed = True
-                break
-
-        if not placed:
-            lines.append([it])
-
-    result = []
-
-    for line in lines:
-        line.sort(key=lambda w: w["cx"])
-        result.append(" ".join(w["text"] for w in line))
-
-    return result
