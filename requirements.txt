@@ -1,0 +1,8 @@
+customtkinter>=5.2.2
+Pillow>=10.0.0
+mss>=9.0.0
+pystray>=0.19.5
+
+# OCR-распознавание текста.
+# Внимание: easyocr устанавливает torch/torchvision и может быть большим.
+easyocr>=1.7.2
