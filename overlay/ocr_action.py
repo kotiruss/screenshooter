@@ -3,7 +3,7 @@ import tkinter as tk
 
 import logger as L
 
-from .ocr_engine import is_available, recognize_text
+from .ocr_engine import is_available, recognize_text, unload_ocr
 from .ocr_window import OCRResultWindow
 
 
@@ -32,12 +32,11 @@ class OCRActionMixin:
 
         if not is_available():
             self._show_ocr_error(
-                "RapidOCR не установлен.\n\n"
-                "Установите:\n"
-                "python -m pip install rapidocr_onnxruntime\n\n"
-                "Первый запуск скачивает модели распознавания.\n"
-                "Для первой загрузки нужен интернет.",
-                status="RapidOCR недоступен",
+                "Tesseract OCR недоступен.\n\n"
+                "Проверьте, что в папке tessdata есть tesseract.exe. "
+                "Можно также установить Tesseract-OCR в систему или "
+                "переустановить зависимости через setup.bat.",
+                status="Tesseract недоступен",
             )
             return
 
@@ -75,7 +74,7 @@ class OCRActionMixin:
             text, ms = recognize_text(img)
 
         except Exception as exc:
-            L.exception(f"Ошибка RapidOCR: {exc!r}")
+            L.exception(f"Ошибка Tesseract OCR: {exc!r}")
             self._ocr_after(
                 0,
                 lambda e=str(exc): self._ocr_finish_error(e),
@@ -86,6 +85,9 @@ class OCRActionMixin:
                 0,
                 lambda t=text, m=ms: self._ocr_finish_success(t, m),
             )
+
+        finally:
+            unload_ocr()
 
     def _ocr_finish_success(self, text, ms):
         self._ocr_running = False
@@ -99,13 +101,18 @@ class OCRActionMixin:
 
         L.info(f"OCR: завершено за {ms} мс, символов: {len(text)}")
 
+        if not text.strip():
+            L.info("OCR: текст не найден в выбранной области")
+            self._ocr_flash_info("OCR: текст не найден")
+            return
+
         if not self._ocr_copy_to_clipboard(text):
             return
 
         L.info(f"OCR: текст скопирован в буфер обмена ({len(text)} символов), задача выполнена")
 
         # Задача выполнена — завершаем редактор без сохранения скриншота.
-        self._done(None)
+        self._done(None, reason="ocr")
 
     def _ocr_copy_to_clipboard(self, text):
         """
@@ -115,6 +122,10 @@ class OCRActionMixin:
         и выход приложения (обычный Tk-буфер сбрасывается при destroy).
         При неудаче — обычное Tk-копирование через корневое окно.
         """
+        if not text:
+            L.info("OCR: пустой текст не копируется в буфер обмена")
+            return False
+
         if self._win32_copy(text):
             return True
 
@@ -256,7 +267,7 @@ class OCRActionMixin:
         )
 
     def _show_ocr_error(self, err, status="Ошибка OCR"):
-        msg = f"Ошибка RapidOCR:\n\n{err}"
+        msg = f"Ошибка Tesseract OCR:\n\n{err}"
 
         L.error(f"OCR: {err}")
 

@@ -1,7 +1,9 @@
 import tkinter as tk
 from types import SimpleNamespace
+
 from PIL import Image, ImageTk
-from .constants import ZOOM_CROP, ZOOM_SIZE, FRAME_COLOR
+
+from .constants import FRAME_COLOR, ZOOM_CROP, ZOOM_SIZE
 
 
 class ZoomMixin:
@@ -12,6 +14,24 @@ class ZoomMixin:
         gy = event.y_root
         cx = min(max(gx - self.winfo_rootx(), 0), self._vw)
         cy = min(max(gy - self.winfo_rooty(), 0), self._vh)
+
+        if getattr(self, "_mode", None) == "resize" and getattr(self, "_selected", None) is not None and getattr(self, "_anchor", None) is not None:
+            lx, ly, rx, ry = self._selected
+            anchor = self._anchor
+            if "w" in anchor:
+                cx = lx
+            elif "e" in anchor:
+                cx = rx
+            else:
+                cx = min(max(cx, lx), rx)
+
+            if "n" in anchor:
+                cy = ly
+            elif "s" in anchor:
+                cy = ry
+            else:
+                cy = min(max(cy, ly), ry)
+
         half = ZOOM_CROP // 2
         fx = min(max(cx - half, 0), self._vw - ZOOM_CROP)
         fy = min(max(cy - half, 0), self._vh - ZOOM_CROP)

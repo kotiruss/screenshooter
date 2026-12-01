@@ -1,6 +1,7 @@
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
-from .fonts import _get_font
+
 from .constants import TEXT_SIZE
+from .fonts import _get_font
 
 
 class RenderingMixin:
@@ -25,7 +26,16 @@ class RenderingMixin:
 
     def _stroke_bounds(self, s):
         t = s["type"]
-        if t in ("pen", "line", "arrow", "eraser"):
+        if t == "eraser" and s.get("shape") == "rect" and len(s.get("points", [])) >= 2:
+            p0, p1 = s["points"][:2]
+            m = 2
+            return (
+                min(p0[0], p1[0]) - m,
+                min(p0[1], p1[1]) - m,
+                max(p0[0], p1[0]) + m,
+                max(p0[1], p1[1]) + m,
+            )
+        if t in ("pen", "line", "arrow"):
             xs = [p[0] for p in s["points"]]
             ys = [p[1] for p in s["points"]]
             m = s["width"] * 2 + 16
@@ -125,12 +135,32 @@ class RenderingMixin:
             if ix1 > ix0 and iy1 > iy0:
                 sub_regions[i] = (ix0, iy0, ix1, iy1)
 
-        clip_full = Image.new("L", size, 255)
-        cd = ImageDraw.Draw(clip_full)
+        # Реверсный проход: ластик убирает изменения, созданные ДО него (индекс ниже),
+        # и не мешает новым штрихам поверх (индекс выше). Каждый штрих клипится только
+        # теми ластиками, которые идут после него в списке.
+        clip_img = Image.new("L", size, 255)
+        cd = ImageDraw.Draw(clip_img)
         stroke_clips = [None] * len(strokes)
+
         for i in range(len(strokes) - 1, -1, -1):
             s = strokes[i]
-            if s["type"] == "eraser":
+            if s["type"] != "eraser":
+                if sub_regions[i] is not None:
+                    ix0, iy0, ix1, iy1 = sub_regions[i]
+                    stroke_clips[i] = clip_img.crop((ix0 - lx, iy0 - ly, ix1 - lx, iy1 - ly))
+                continue
+
+            if s.get("shape") == "rect" and len(s.get("points", [])) >= 2:
+                p0, p1 = s["points"][:2]
+                ex0 = int(min(max(min(p0[0], p1[0]) - lx, 0), w))
+                ey0 = int(min(max(min(p0[1], p1[1]) - ly, 0), h))
+                ex1 = int(min(max(max(p0[0], p1[0]) - lx, 0), w))
+                ey1 = int(min(max(max(p0[1], p1[1]) - ly, 0), h))
+                if ex1 > ex0 and ey1 > ey0:
+                    cd.rectangle((ex0, ey0, ex1, ey1), fill=0)
+                    orig = self._base_rgba.crop((ex0 + lx, ey0 + ly, ex1 + lx, ey1 + ly))
+                    base.paste(orig, (ex0, ey0))
+            else:
                 pts = [(min(max(x - lx, 0), w), min(max(y - ly, 0), h))
                        for x, y in s["points"]]
                 if pts:
@@ -138,9 +168,6 @@ class RenderingMixin:
                     r = s["width"] / 2
                     for px, py in (pts[0], pts[-1]):
                         cd.ellipse((px - r, py - r, px + r, py + r), fill=0)
-            elif sub_regions[i] is not None:
-                ix0, iy0, ix1, iy1 = sub_regions[i]
-                stroke_clips[i] = clip_full.crop((ix0 - lx, iy0 - ly, ix1 - lx, iy1 - ly))
 
         out = base
         for i, s in enumerate(strokes):

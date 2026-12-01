@@ -1,18 +1,100 @@
 @echo off
-setlocal
+setlocal EnableExtensions
+chcp 65001 >nul 2>nul
 cd /d "%~dp0"
-set "PYEXE="
 
-where pythonw >nul 2>nul
-if %errorlevel%==0 set "PYEXE=pythonw"
-
-if not defined PYEXE if exist "D:\programs\python3.11.8\pythonw.exe" set "PYEXE=D:\programs\python3.11.8\pythonw.exe"
-
-if not defined PYEXE (
-    echo [Ошибка] pythonw не найден. Установите Python или укажите путь в start.bat.
+set "BOOTSTRAP=%~dp0bootstrap.py"
+if not exist "%BOOTSTRAP%" (
+    echo [ERROR] bootstrap.py not found next to start.bat.
     pause
     exit /b 1
 )
 
-start "" %PYEXE% "%~dp0main.py"
-exit
+set "PYEXE="
+set "PYARGS="
+
+rem 1. Existing virtual environment (only if it works).
+if exist "%~dp0.venv\Scripts\python.exe" (
+    "%~dp0.venv\Scripts\python.exe" -c "import sys" >nul 2>nul
+    if not errorlevel 1 set "PYEXE=%~dp0.venv\Scripts\python.exe"
+)
+
+rem 2. The py launcher installed by python.org.
+if not defined PYEXE (
+    py -3 -c "import sys" >nul 2>nul
+    if not errorlevel 1 (
+        set "PYEXE=py"
+        set "PYARGS=-3"
+    )
+)
+
+rem 3. Regular python / python3 commands (skip the Microsoft Store stub).
+if not defined PYEXE (
+    for /f "delims=" %%P in ('where python 2^>nul') do (
+        if not defined PYEXE (
+            echo %%P | find /i "\WindowsApps\" >nul
+            if errorlevel 1 (
+                "%%P" -c "import sys" >nul 2>nul
+                if not errorlevel 1 set "PYEXE=%%P"
+            )
+        )
+    )
+)
+if not defined PYEXE (
+    for /f "delims=" %%P in ('where python3 2^>nul') do (
+        if not defined PYEXE (
+            echo %%P | find /i "\WindowsApps\" >nul
+            if errorlevel 1 (
+                "%%P" -c "import sys" >nul 2>nul
+                if not errorlevel 1 set "PYEXE=%%P"
+            )
+        )
+    )
+)
+
+rem 4. Common installation folders.
+if not defined PYEXE (
+    for /d %%D in (
+        "%LOCALAPPDATA%\Programs\Python\Python3*"
+        "%ProgramFiles%\Python3*"
+        "%ProgramFiles(x86)%\Python3*"
+        "%SystemDrive%\Python3*"
+    ) do (
+        if not defined PYEXE (
+            if exist "%%~fD\python.exe" (
+                "%%~fD\python.exe" -c "import sys" >nul 2>nul
+                if not errorlevel 1 set "PYEXE=%%~fD\python.exe"
+            )
+        )
+    )
+)
+
+if not defined PYEXE (
+    echo.
+    echo [ERROR] Python 3.11 or newer was not found.
+    echo.
+    echo Install Python from https://www.python.org/downloads/windows/
+    echo Select these options during installation:
+    echo   [x] Add python.exe to PATH
+    echo   [x] tcl/tk and IDLE
+    echo.
+    echo See README.md for details.
+    pause
+    exit /b 1
+)
+
+if defined PYARGS (
+    %PYEXE% %PYARGS% "%BOOTSTRAP%" %*
+) else (
+    "%PYEXE%" "%BOOTSTRAP%" %*
+)
+set "RC=%ERRORLEVEL%"
+
+if not "%RC%"=="0" (
+    echo.
+    echo Startup failed with exit code %RC%.
+    echo See the messages above and logs\setup.log.
+    pause
+)
+
+exit /b %RC%

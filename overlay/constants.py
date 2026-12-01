@@ -19,18 +19,18 @@ TEXT_SIZE = 24
 TEXT_FONT = ("Arial", 18)
 
 TOOLBAR_ICONS = [
-    ("select", "✛"),
     ("tool:pen", "✏"),
+    ("select", "✛"),
     ("tool:line", "╱"),
     ("tool:arrow", "➜"),
     ("tool:rect", "▭"),
     ("tool:ellipse", "◯"),
-    ("tool:text", "T"),
     ("tool:eraser", "◇"),
     ("tool:blur", "◐"),
+    ("tool:text", "T"),
     ("undo", "↺"),
-    ("ocr", "🔎"),
     ("palette", "🎨"),
     ("width", "▬"),
+    ("ocr", "🔎"),
     ("camera", "📷"),
 ]

@@ -1,29 +1,76 @@
 import os
+import sys
+
+import version
+
+MIN_PYTHON = version.MIN_PYTHON
+
+
+def _fatal_dialog(message):
+    """Показывает ошибку даже в pythonw.exe, где нет консоли."""
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(
+            None, str(message), "ScreenShoter", 0x00000010
+        )
+        return
+    except Exception:
+        pass
+    try:
+        sys.stderr.write(str(message) + "\n")
+    except Exception:
+        pass
+
+
+if sys.version_info < MIN_PYTHON:
+    _fatal_dialog(
+        "ScreenShoter требует Python 3.11 или новее.\n\n"
+        "Сейчас запущен Python %d.%d.%d.\n\n"
+        "Установите новый Python с сайта python.org или запустите "
+        "start.bat — он сам найдёт подходящую версию."
+        % (sys.version_info[0], sys.version_info[1], sys.version_info[2])
+    )
+    raise SystemExit(1)
+
 import queue
 import subprocess
-import sys
 import threading
 import time
-import tkinter as tk
-
-import customtkinter as ctk
-from PIL import Image, ImageDraw
 
 import logger as L
+import paths
 import settings as S
-from capture import (
-    copy_to_clipboard,
-    capture_all,
-    log_dpi_state,
-    save_image,
-    set_dpi_aware,
-)
-from hotkeys import GlobalHotKeys
-from overlay import RegionSelector, restore_all_taskbars
-from overlay.ocr_engine import is_warmup_done, start_warmup
-from single_instance import ensure_single_instance, remove_pid_file
 
 L.setup()
+
+try:
+    import tkinter as tk
+
+    import customtkinter as ctk
+    from PIL import Image, ImageDraw
+
+    from capture import (
+        capture_all,
+        copy_to_clipboard,
+        log_dpi_state,
+        save_image,
+        set_dpi_aware,
+    )
+    from hotkeys import GlobalHotKeys
+    from overlay import RegionSelector, restore_all_taskbars
+    from shortcuts import bind_shortcuts
+    from single_instance import ensure_single_instance, remove_pid_file
+except Exception as exc:
+    L.exception("Не удалось загрузить зависимости: %r" % (exc,))
+    _fatal_dialog(
+        "Не удалось запустить ScreenShoter: не загружены зависимости.\n\n"
+        "%r\n\n"
+        "Запустите setup.bat — он установит всё необходимое.\n"
+        "Подробности: %s"
+        % (exc, L.log_path() or "logs\\setup.log")
+    )
+    raise SystemExit(1)
 
 set_dpi_aware()
 
@@ -36,7 +83,7 @@ try:
     L.info("Трей (pystray) доступен")
 except Exception as exc:
     HAVE_TRAY = False
-    L.warning(f"Трей недоступен: {exc!r}")
+    L.warning("Трей недоступен: %r" % (exc,))
 
 restore_all_taskbars()
 
@@ -56,14 +103,17 @@ class App:
         self._shot_img = None
         self._pending_overlay = None
 
-        L.info(f"Старт приложения (PID={os.getpid()})")
+        L.info(f"Старт ScreenShoter {version.__version__} (PID={os.getpid()})")
         L.info(f"Конфигурация: {self.cfg}")
 
         ctk.set_appearance_mode(self.cfg.get("theme", "dark"))
         ctk.set_default_color_theme("blue")
         self.root = ctk.CTk()
+        self.root.report_callback_exception = lambda t, v, tb: L.exception(
+            f"Необработанная ошибка в обработчике Tk: {t!r}: {v}"
+        )
         log_dpi_state()
-        self.root.title("ScreenShoter")
+        self.root.title(f"ScreenShoter {version.__version__}")
         self.root.geometry("460x300")
         self.root.resizable(False, False)
 
@@ -79,7 +129,6 @@ class App:
             command=self.start_selection,
         )
         self._btn_shot.pack(pady=(20, 0), padx=50, fill="x")
-        self._ocr_warmup_done = False
 
         self._btn_settings = ctk.CTkButton(
             self.root, text="Настройки", height=36, fg_color="transparent",
@@ -105,18 +154,19 @@ class App:
         )
         self.update_hotkeys_label()
 
-        start_warmup()
-        self._btn_shot.configure(state="disabled")
-        self.lbl_status.configure(text="Загрузка OCR…", text_color="#e6a23c")
-
         self._init_tray()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.after(80, self.poll)
+        bind_shortcuts(self.root)
+
+        if HAVE_TRAY and self.cfg.get("start_in_tray", True):
+            self.root.withdraw()
 
     def _init_tray(self):
         if not HAVE_TRAY:
             return
         menu = pystray.Menu(
+            pystray.MenuItem("Открыть", lambda *a: self.events.put(("open",))),
             pystray.MenuItem("Сделать снимок", lambda *a: self.events.put(("hotkey", "region"))),
             pystray.MenuItem("Настройки", lambda *a: self.events.put(("settings",))),
             pystray.Menu.SEPARATOR,
@@ -127,29 +177,45 @@ class App:
         threading.Thread(target=self.tray.run, daemon=True).start()
 
     def poll(self):
-        if not self._ocr_warmup_done and is_warmup_done():
-            self._ocr_warmup_done = True
-            L.info("OCR прогрев завершён — приложение готово")
-            self._btn_shot.configure(state="normal")
-            self.lbl_status.configure(text="", text_color="#00d4aa")
         try:
             while True:
                 self._handle(self.events.get_nowait())
         except queue.Empty:
             pass
-        self.root.after(80, self.poll)
+        except Exception as exc:
+            L.exception(f"Ошибка обработки события: {exc!r}")
+            try:
+                self.toast("Ошибка обработки события", error=True)
+            except Exception:
+                pass
+        finally:
+            # Перепланирование обязательно: иначе цикл событий умрёт при ошибке.
+            try:
+                self.root.after(80, self.poll)
+            except (tk.TclError, RuntimeError):
+                pass
 
     def _handle(self, ev):
         kind = ev[0]
         if kind == "hotkey":
             hotkey_name = ev[1] if len(ev) > 1 else None
             if hotkey_name in ("printscreen", "region"):
-                L.info(f"Горячая клавиша: выделение области ({hotkey_name})")
+                label = (
+                    self.hotkeys.printscreen_hotkey or "PrintScreen"
+                    if hotkey_name == "printscreen"
+                    else self.hotkeys.region_hotkey or self.cfg.get("region_hotkey_pref", "Ctrl+Shift+A")
+                )
+                L.info(f"Горячая клавиша ({label}): выделение области")
                 self.start_selection()
             else:
                 L.warning(f"Неизвестный хоткей: {hotkey_name}")
         elif kind == "settings":
             self.open_settings()
+        elif kind == "open":
+            L.info("Открытие главного окна из трея")
+            self.root.deiconify()
+            self.root.lift()
+            self.root.focus_force()
         elif kind == "hotkey_active":
             L.info(f"Активная комбинация выделения: {ev[1]}")
             self.update_hotkeys_label()
@@ -180,10 +246,6 @@ class App:
         )
 
     def start_selection(self):
-        if not self._ocr_warmup_done:
-            L.info("Попытка выделения до завершения прогрева OCR — заблокировано")
-            self.toast("Подождите: идёт загрузка OCR…", error=True)
-            return
         if self._pending_overlay is not None:
             L.info("Выделение уже активно, повторный вызов проигнорирован")
             return
@@ -195,14 +257,35 @@ class App:
             self.toast("Не удалось захватить экран", error=True)
             return
         self.root.withdraw()
-        sel = RegionSelector(self.root, self._shot_img, self._on_selected)
+        try:
+            sel = RegionSelector(self.root, self._shot_img, self._on_selected)
+        except Exception as exc:
+            L.exception(f"Не удалось открыть окно выделения: {exc!r}")
+            # Оверлей мог скрыть панели задач до падения — возвращаем гарантированно.
+            restore_all_taskbars()
+            self._shot_img = None
+            try:
+                self.toast("Не удалось открыть окно выделения", error=True)
+            except Exception:
+                pass
+            if self.cfg.get("minimize_to_tray", True) and HAVE_TRAY:
+                self.root.withdraw()
+            else:
+                self.root.deiconify()
+            return
         self._pending_overlay = sel
         while not sel.closed:
-            self.root.update()
+            try:
+                self.root.update()
+            except tk.TclError:
+                break
             time.sleep(0.008)
         self._pending_overlay = None
         self.root.update_idletasks()
-        self.root.deiconify()
+        if self.cfg.get("minimize_to_tray", True) and HAVE_TRAY:
+            self.root.withdraw()
+        else:
+            self.root.deiconify()
 
     def _finalize_capture(self, img):
         if self.cfg.get("copy_to_clipboard", True):
@@ -228,7 +311,12 @@ class App:
 
     def _on_selected(self, region, image=None):
         if not region:
-            L.info("Выделение отменено")
+            reason = getattr(self._pending_overlay, "_close_reason", "")
+            if reason == "ocr":
+                L.info("Выделение закрыто после успешного OCR")
+            else:
+                L.info("Выделение отменено")
+            self._shot_img = None
             return
         x, y, w, h = region
         L.info(f"Область выделена: ({x}, {y}) {w}x{h}")
@@ -253,6 +341,8 @@ class App:
 
     def open_settings(self):
         L.info("Открыто окно настроек")
+        self.root.deiconify()
+        self.root.lift()
         SettingsWindow(self, self.cfg)
 
     def on_close(self):
@@ -265,8 +355,15 @@ class App:
 
     def restart(self):
         L.info("Перезапуск приложения")
+        if getattr(sys, "frozen", False):
+            args = [sys.executable] + list(sys.argv[1:])
+            cwd = paths.APP_DIR
+        else:
+            script = os.path.join(paths.APP_DIR, "main.py")
+            args = [sys.executable, script] + list(sys.argv[1:])
+            cwd = paths.APP_DIR
         try:
-            subprocess.Popen([sys.executable] + sys.argv, cwd=os.getcwd())
+            subprocess.Popen(args, cwd=cwd)
         except Exception as exc:
             L.exception(f"Не удалось запустить новый экземпляр: {exc!r}")
             self.toast(f"Не удалось перезапустить: {exc}", error=True)
@@ -365,6 +462,16 @@ class SettingsWindow(ctk.CTkToplevel):
             row=row, column=0, sticky="w", padx=20, pady=2
         )
         row += 1
+        self._min_tray_var = tk.BooleanVar(value=bool(cfg.get("minimize_to_tray", True)))
+        ctk.CTkCheckBox(self, text="Сворачивать в трей при закрытии", variable=self._min_tray_var).grid(
+            row=row, column=0, sticky="w", padx=20, pady=2
+        )
+        row += 1
+        self._start_tray_var = tk.BooleanVar(value=bool(cfg.get("start_in_tray", True)))
+        ctk.CTkCheckBox(self, text="Запускать сразу в трее", variable=self._start_tray_var).grid(
+            row=row, column=0, sticky="w", padx=20, pady=2
+        )
+        row += 1
 
         ctk.CTkLabel(self, text="Горячие клавиши", font=ctk.CTkFont(size=13, weight="bold")).grid(
             row=row, column=0, sticky="w", padx=20, pady=(12, 4)
@@ -397,6 +504,10 @@ class SettingsWindow(ctk.CTkToplevel):
 
         self.columnconfigure(0, weight=1)
 
+        self._dialog_controller = self
+        self.bind("<Control-s>", lambda e: self._save() or "break")
+        self.bind("<Control-S>", lambda e: self._save() or "break")
+
         self.update_idletasks()
         w, h = self.winfo_reqwidth(), self.winfo_reqheight()
         self.geometry(f"{max(w, 600)}x{min(h, self.winfo_screenheight() - 120)}")
@@ -404,14 +515,13 @@ class SettingsWindow(ctk.CTkToplevel):
     def _pick_folder(self):
         from tkinter import filedialog
 
-        folder = filedialog.askdirectory(initialdir=self._folder_var.get() or ".")
+        current = S.normalize_path(self._folder_var.get())
+        folder = filedialog.askdirectory(initialdir=current)
         if folder:
             self._folder_var.set(folder)
 
     def _open_folder(self):
-        folder = self._folder_var.get().strip()
-        if not folder:
-            return
+        folder = S.normalize_path(self._folder_var.get().strip())
         try:
             os.makedirs(folder, exist_ok=True)
             os.startfile(folder)
@@ -428,12 +538,14 @@ class SettingsWindow(ctk.CTkToplevel):
             self._quality_slider.configure(state="normal")
 
     def _save(self):
-        self.cfg["save_dir"] = self._folder_var.get()
+        self.cfg["save_dir"] = S.normalize_path(self._folder_var.get())
         self.cfg["filename_template"] = self._tpl_var.get()
         self.cfg["format"] = "png" if self._fmt_var.get() == "PNG (100%)" else "jpg"
         self.cfg["jpeg_quality"] = self._quality_var.get()
         self.cfg["copy_to_clipboard"] = self._clip_var.get()
         self.cfg["auto_save"] = self._clip_var2.get()
+        self.cfg["minimize_to_tray"] = self._min_tray_var.get()
+        self.cfg["start_in_tray"] = self._start_tray_var.get()
         self.cfg["hotkey_printscreen"] = self._hk_ps_var.get()
         self.cfg["hotkey_region"] = self._hk_rg_var.get()
         self.cfg["region_hotkey_pref"] = self._hk_cmb_var.get()
@@ -448,14 +560,27 @@ class SettingsWindow(ctk.CTkToplevel):
         self.destroy()
 
 
+def _log_thread_exception(args):
+    L.exception(
+        f"Необработанная ошибка в потоке {args.thread}: {args.exc_type!r}: {args.exc_value}"
+    )
+
+
 def main():
+    sys.excepthook = lambda t, v, tb: L.exception(
+        f"Необработанная ошибка: {t!r}: {v}"
+    )
+    if hasattr(threading, "excepthook"):
+        threading.excepthook = _log_thread_exception
     try:
         App().run()
     except Exception as exc:
         L.exception(f"Критическая ошибка приложения: {exc!r}")
         remove_pid_file()
-        tk.Tk().withdraw()
-        tk.messagebox.showerror("ScreenShoter", f"Ошибка запуска:\n{exc}")
+        _fatal_dialog(
+            "Ошибка запуска ScreenShoter:\n\n%s\n\nПодробности: %s"
+            % (exc, L.log_path() or "logs")
+        )
 
 
 if __name__ == "__main__":

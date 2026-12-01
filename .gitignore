@@ -1,0 +1,32 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Runtime data (created next to the app or in %APPDATA%)
+logs/
+instance.pid
+config.json
+tool_widths.json
+*.log
+.tmp_*
+
+# Local OCR bundle (too large for git; ship it with a release build instead)
+tessdata/
+
+# Local shortcuts and IDE/OS files
+*.lnk
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

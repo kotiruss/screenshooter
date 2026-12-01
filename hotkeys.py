@@ -137,20 +137,26 @@ class GlobalHotKeys(threading.Thread):
         msg = wintypes.MSG()
         try:
             while self._alive:
-                self._drain_commands()
-                if not self._alive:
-                    break
-                if user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
-                    if msg.message == WM_QUIT:
-                        self._alive = False
+                try:
+                    self._drain_commands()
+                    if not self._alive:
                         break
-                    if msg.message == WM_HOTKEY:
-                        self.events.put(("hotkey", self._ids.get(msg.wParam)))
+                    if user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
+                        if msg.message == WM_QUIT:
+                            self._alive = False
+                            break
+                        if msg.message == WM_HOTKEY:
+                            self.events.put(("hotkey", self._ids.get(msg.wParam)))
+                        else:
+                            user32.TranslateMessage(ctypes.byref(msg))
+                            user32.DispatchMessageW(ctypes.byref(msg))
                     else:
-                        user32.TranslateMessage(ctypes.byref(msg))
-                        user32.DispatchMessageW(ctypes.byref(msg))
-                else:
-                    time.sleep(0.01)
+                        time.sleep(0.01)
+                except Exception as exc:
+                    # Нить хоткеев должна переживать любые ошибки, иначе
+                    # приложение молча перестанет реагировать на клавиши.
+                    L.exception(f"Ошибка в нити горячих клавиш: {exc!r}")
+                    time.sleep(0.05)
         finally:
             self._alive = False
             self._unregister_all()

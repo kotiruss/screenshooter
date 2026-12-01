@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import filedialog, scrolledtext
 
 import logger as L
+from shortcuts import bind_shortcuts
 
 
 class OCRResultWindow(tk.Toplevel):
@@ -38,6 +39,7 @@ class OCRResultWindow(tk.Toplevel):
         self.text_widget = scrolledtext.ScrolledText(
             self,
             wrap="word",
+            undo=True,
             font=("Consolas", 11),
             bg="#111111",
             fg="#eeeeee",
@@ -105,6 +107,12 @@ class OCRResultWindow(tk.Toplevel):
         ).pack(side="right")
 
         self.protocol("WM_DELETE_WINDOW", self.close)
+
+        self._dialog_controller = self
+        self.bind("<Control-s>", lambda e: self._save() or "break")
+        self.bind("<Control-S>", lambda e: self._save() or "break")
+
+        bind_shortcuts(self)
 
         self.lift()
         self.focus_force()

@@ -1,7 +1,12 @@
 import time
 import tkinter as tk
+
 import logger as L
-from .constants import TOOLBAR_ICONS, ICON_SIZE, ICON_GAP, ICON_FONT, PALETTE, WIDTHS
+from settings import save_tool_widths
+
+from .constants import ICON_FONT, ICON_GAP, ICON_SIZE, PALETTE, TOOLBAR_ICONS, WIDTHS
+
+WIDTH_TOOLS = ("pen", "line", "arrow", "rect", "ellipse", "eraser", "blur")
 
 
 class ToolbarMixin:
@@ -23,8 +28,8 @@ class ToolbarMixin:
             return
         lx, ly, rx, ry = self._selected
         n = len(self._tb_icons)
-        w = ICON_SIZE
-        h = n * (ICON_SIZE + ICON_GAP) - ICON_GAP
+        w = 2 * ICON_SIZE + ICON_GAP
+        h = (n // 2) * (ICON_SIZE + ICON_GAP) - ICON_GAP
         if rx + 14 + w <= self._vw:
             x = rx + 14
             self._tb_side = "right"
@@ -36,10 +41,11 @@ class ToolbarMixin:
         if y + h > self._vh - 8:
             y = max(self._vh - 8 - h, 8)
         for i, icon in enumerate(self._tb_icons):
-            by = y + i * (ICON_SIZE + ICON_GAP)
-            self.canvas.coords(icon["body"], x, by, x + ICON_SIZE, by + ICON_SIZE)
-            self.canvas.coords(icon["text"], x + ICON_SIZE / 2, by + ICON_SIZE / 2)
-            icon["rect"] = (x, by, x + ICON_SIZE, by + ICON_SIZE)
+            ix = x + (i % 2) * (ICON_SIZE + ICON_GAP)
+            by = y + (i // 2) * (ICON_SIZE + ICON_GAP)
+            self.canvas.coords(icon["body"], ix, by, ix + ICON_SIZE, by + ICON_SIZE)
+            self.canvas.coords(icon["text"], ix + ICON_SIZE / 2, by + ICON_SIZE / 2)
+            icon["rect"] = (ix, by, ix + ICON_SIZE, by + ICON_SIZE)
         self._refresh_toolbar_fill()
 
     def _refresh_toolbar_fill(self):
@@ -127,7 +133,7 @@ class ToolbarMixin:
             self._hide_panel("palette")
             self._refresh_toolbar_fill()
         elif action == "wopt":
-            self._width_v = hit[1]
+            self._set_tool_width(hit[1])
             self._hide_panel("width")
             self._refresh_toolbar_fill()
         elif action.startswith("tool:"):
@@ -149,14 +155,24 @@ class ToolbarMixin:
         if tool is not None:
             self._clear_stroke_selection()
 
-        if tool == "blur":
-            self._width_v = max(16, self._width_v)
+        if tool in WIDTH_TOOLS:
+            self._last_draw_tool = tool
+            self._width_v = self._tool_widths.get(tool, self._width_v)
         self._hide_panel("all")
         self._refresh_toolbar_fill()
         if self._tool:
             L.info(f"Выбран инструмент: {self._tool}")
         else:
             L.info("Инструмент выключен (режим выделения)")
+
+    def _set_tool_width(self, width):
+        tool = self._tool if self._tool in WIDTH_TOOLS else self._last_draw_tool
+        if tool is None:
+            tool = "pen"
+        self._tool_widths[tool] = width
+        self._width_v = width
+        save_tool_widths(self._tool_widths)
+        L.info(f"Толщина инструмента {tool}: {width}")
 
     def _toggle_palette(self):
         if self._palette_rects:
@@ -207,6 +223,10 @@ class ToolbarMixin:
             return
         x0, y0 = rect[0], rect[1]
         sw, step = 26, 30
+        active = self._tool_widths.get(
+            self._tool if self._tool in WIDTH_TOOLS else self._last_draw_tool,
+            self._width_v,
+        )
         ids, rects = [], []
         for i, w in enumerate(WIDTHS):
             if self._tb_side == "right":
@@ -215,9 +235,11 @@ class ToolbarMixin:
                 bx = x0 + sw + i * step
             bx = max(bx, 4)
             cy = y0 + 12
+            is_active = w == active
             item = self.canvas.create_oval(
                 bx + 3, cy - 2, bx + sw - 3, cy + 2 + w,
-                fill="#ffffff", outline="#ffffff",
+                fill="#ffffff" if is_active else "#666666",
+                outline="#00d4aa" if is_active else "#ffffff",
             )
             ids.append(item)
             rects.append(((bx, y0, bx + sw, y0 + 26), ("wopt", w)))

@@ -1,12 +1,15 @@
 import ctypes
+import gc
 import os
 import struct
+import time
 from datetime import datetime
 
+import mss
 from PIL import Image
-from mss import MSS
 
 import logger as L
+import paths
 
 CF_DIB = 8
 GMEM_MOVEABLE = 0x0002
@@ -83,11 +86,34 @@ def log_dpi_state():
     )
 
 
-def capture_all():
+def capture_all(attempts=3, delay=0.25):
+    """Захват всего экрана в PIL-изображение.
+
+    Декодирование BGRA→RGB выполняется raw-декодером PIL одним проходом
+    (без свойства mss .rgb, которое аллоцирует несколько полноразмерных
+    буферов). При нехватке памяти (MemoryError/OSError) повторяет попытку:
+    между попытками освобождает память через gc.collect().
+    """
     set_dpi_aware()
-    with MSS() as sct:
-        shot = sct.grab(sct.monitors[0])
-        img = Image.frombytes("RGB", shot.size, shot.rgb)
+    last_exc = None
+    for attempt in range(1, attempts + 1):
+        try:
+            with mss.mss() as sct:
+                shot = sct.grab(sct.monitors[0])
+                stride = shot.size[0] * 4
+                img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX", stride)
+            break
+        except (MemoryError, OSError) as exc:
+            last_exc = exc
+            L.warning(
+                f"Захват экрана: попытка {attempt}/{attempts} не удалась: {exc!r}"
+            )
+            img = None
+            gc.collect()
+            if attempt < attempts:
+                time.sleep(delay)
+    else:
+        raise last_exc
     vx, vy, vw, vh = virtual_screen()
     L.info(
         f"Экран захвачен: {img.size[0]}x{img.size[1]}, awareness={dpi_awareness()}, "
@@ -96,18 +122,65 @@ def capture_all():
     return img
 
 
+_INVALID_FILENAME_CHARS = set('<>:"/\\|?*')
+
+# Зарезервированные имена устройств Windows (нельзя использовать как имя файла).
+_RESERVED_NAMES = {
+    "con", "prn", "aux", "nul",
+    "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+    "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+}
+
+
+def _sanitize_filename(name):
+    """Убирает символы, запрещённые в именах файлов Windows."""
+    cleaned = []
+    for char in name:
+        if char in _INVALID_FILENAME_CHARS or ord(char) < 32:
+            cleaned.append("_")
+        else:
+            cleaned.append(char)
+    result = "".join(cleaned).strip().rstrip(".").strip()
+    # Ограничение длины с запасом под расширение и суффикс уникальности.
+    result = result[:150]
+    if not result:
+        return "ScreenShoter"
+    # "CON.png", "nul.png" и т. п. Windows не создаст.
+    if result.split(".")[0].strip().lower() in _RESERVED_NAMES:
+        result = "_" + result
+    return result
+
+
 def save_image(img, save_dir, template, fmt="png", quality=100):
-    if fmt == "jpg":
-        ext = "jpg"
-    else:
-        ext = "png"
-    name = datetime.now().strftime(template) + "." + ext
-    path = os.path.join(save_dir, name)
-    path = os.path.abspath(path)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    ext = "jpg" if str(fmt).lower() in ("jpg", "jpeg") else "png"
+
+    directory = os.path.expandvars(os.path.expanduser(str(save_dir or "").strip()))
+    if not directory:
+        directory = paths.default_save_dir()
+    directory = os.path.abspath(directory)
+
+    try:
+        name = datetime.now().strftime(str(template or ""))
+    except (TypeError, ValueError):
+        name = datetime.now().strftime("ScreenShoter_%Y-%m-%d_%H-%M-%S")
+    name = _sanitize_filename(name)
+
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, "%s.%s" % (name, ext))
+
+    # Не перезаписываем существующие снимки, сделанные в одну секунду.
+    counter = 1
+    while os.path.exists(path) and counter <= 999:
+        path = os.path.join(directory, "%s_%d.%s" % (name, counter, ext))
+        counter += 1
+
     if ext == "png":
         img.save(path, format="PNG")
     else:
+        try:
+            quality = max(1, min(100, int(quality)))
+        except (TypeError, ValueError):
+            quality = 100
         img.save(path, format="JPEG", quality=quality)
     return path
 
@@ -123,25 +196,22 @@ def copy_to_clipboard(image):
     user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
     user32.SetClipboardData.restype = ctypes.c_void_p
     user32.OpenClipboard.argtypes = [ctypes.c_void_p]
-    img = image.convert("RGBA")
+    # Один проход: переворот сверху-вниз силами PIL вместо списка строк + join.
+    img = image.convert("RGBA").transpose(Image.FLIP_TOP_BOTTOM)
     w, h = img.size
-    row = w * 4
-    raw = img.tobytes("raw", "BGRA")
-    rows = [raw[i : i + row] for i in range(0, len(raw), row)]
-    rows.reverse()
-    bgra = b"".join(rows)
+    bgra = img.tobytes("raw", "BGRA")
     header = struct.pack("<IiiHHIIiiII", 40, w, h, 1, 32, 0, len(bgra), 2835, 2835, 0, 0)
-    data = header + bgra
     if not user32.OpenClipboard(None):
         raise RuntimeError("Буфер обмена занят другой программой")
     try:
         user32.EmptyClipboard()
-        hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(header) + len(bgra))
         if not hmem:
             raise RuntimeError("GlobalAlloc failed")
         ptr = kernel32.GlobalLock(hmem)
         try:
-            ctypes.memmove(ptr, data, len(data))
+            ctypes.memmove(ptr, header, len(header))
+            ctypes.memmove(ptr + len(header), bgra, len(bgra))
         finally:
             kernel32.GlobalUnlock(hmem)
         if not user32.SetClipboardData(CF_DIB, hmem):

@@ -1,42 +1,32 @@
 import tkinter as tk
 
-from PIL import ImageTk, ImageEnhance
+from PIL import ImageEnhance, ImageTk
 
 import logger as L
 from capture import virtual_screen
+from settings import load_tool_widths
 
 from .constants import (
     FRAME_COLOR,
+    HANDLE,
     INFO_COLOR,
     MIN_SIZE,
-    HANDLE,
-    ZOOM_CROP,
-    ZOOM_SIZE,
-    ICON_SIZE,
-    ICON_GAP,
-    ICON_FONT,
-    PALETTE,
-    WIDTHS,
-    TEXT_SIZE,
-    TEXT_FONT,
-    TOOLBAR_ICONS,
 )
-
+from .geometry import GeometryMixin
+from .ocr_action import OCRActionMixin
+from .rendering import RenderingMixin
+from .toolbar import ToolbarMixin
+from .tools import ToolsMixin
 from .win32_taskbar import (
-    _user32,
     HWND_TOPMOST,
-    SWP_NOSIZE,
-    SWP_NOMOVE,
     SWP_NOACTIVATE,
+    SWP_NOMOVE,
+    SWP_NOSIZE,
+    _user32,
     hide_taskbars,
     restore_taskbars,
 )
-from .geometry import GeometryMixin
-from .rendering import RenderingMixin
 from .zoom import ZoomMixin
-from .toolbar import ToolbarMixin
-from .tools import ToolsMixin
-from .ocr_action import OCRActionMixin
 
 
 class RegionSelector(
@@ -53,6 +43,7 @@ class RegionSelector(
         self._image = image
         self._on_done = on_done
         self.closed = False
+        self._close_reason = ""
         self._down = None
         self._cur = None
         self._bright_photo = None
@@ -71,7 +62,9 @@ class RegionSelector(
 
         self._tool = None
         self._color = "#ff3b30"
-        self._width_v = 4
+        self._tool_widths = load_tool_widths()
+        self._last_draw_tool = None
+        self._width_v = self._tool_widths["pen"]
         self._strokes = []
         self._stroke = None
         self._text_entry = None
@@ -142,7 +135,8 @@ class RegionSelector(
         )
         self._hint_default = (
             "Панель у рамки: ✏ рисовать, ◐ блюр — растянуть прямоугольник, 🎨 цвет, ▬ толщина, 🔎 распознать текст, 📷 — сохранить. "
-            "Двигать/тянуть рамку — курсор ✛. ESC — отмена, Ctrl+Z — отменить штрих, Ctrl+Enter — перенос строки в тексте"
+            "ПКМ по элементу — взять в фокус (ЛКМ: двигать, ручки, Del — удалить). Двигать/тянуть рамку — курсор ✛. "
+            "ESC — отмена, Ctrl+Z — отменить штрих, Ctrl+Enter — перенос строки в тексте"
         )
         self._hint = self.canvas.create_text(
             16, self._vh - 14, anchor="sw", fill="#dddddd",
@@ -159,12 +153,9 @@ class RegionSelector(
         self.canvas.bind("<Motion>", self._on_motion)
         self.canvas.bind("<Leave>", self._on_leave)
         self.bind("<Escape>", self._cancel)
-        self.bind("<Return>", self._confirm)
-        self.canvas.bind("<Return>", self._confirm)
-        self.bind("<Delete>", self._delete_selected_stroke)
-        self.canvas.bind("<Delete>", self._delete_selected_stroke)
-        self.bind("<Control-z>", lambda e: self._undo_stroke())
-        self.canvas.bind("<Control-z>", lambda e: self._undo_stroke())
+        self.bind("<Return>", lambda e: self._confirm(e) or "break")
+        self.bind("<Delete>", lambda e: self._delete_selected_stroke(e) or "break")
+        self.bind("<Control-z>", lambda e: self._undo_stroke() or "break")
         self.bind("<Map>", lambda e: self._force_topmost())
         self.bind("<FocusOut>", lambda e: self._force_topmost())
 
@@ -256,8 +247,20 @@ class RegionSelector(
                 self._edit_text_stroke(s)
             return
 
+        sel = getattr(self, "_stroke_selected", None)
+
+        # Перемещение уже сфокусированного элемента — ЛКМ (в режиме выделения).
+        if (
+            self._tool is None
+            and sel is not None
+            and sel in self._strokes
+            and self._stroke_hit(sel, event.x, event.y)
+        ):
+            self._start_move_stroke(event, sel)
+            return
+
         if self._tool is None:
-            ms = self._hit_stroke(event.x, event.y)
+            ms = self._hit_stroke(event.x, event.y, allow_blur=False)
             if ms is not None:
                 self._select_stroke(ms)
                 self._start_move_stroke(event, ms)
@@ -524,10 +527,11 @@ class RegionSelector(
         self._hide_zoom()
         self._done(None)
 
-    def _done(self, region):
+    def _done(self, region, reason=""):
         if self.closed:
             return
         self.closed = True
+        self._close_reason = reason
 
         if getattr(self, "_ocr_window", None) is not None:
             try:

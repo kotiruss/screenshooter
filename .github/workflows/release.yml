@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Install Tesseract and language data
+        shell: powershell
+        run: |
+          choco install tesseract --no-progress -y
+          $langs = "C:\Program Files\Tesseract-OCR\tessdata"
+          $base = "https://github.com/tesseract-ocr/tessdata_fast/raw/main"
+          Invoke-WebRequest -Uri "$base/eng.traineddata" -OutFile (Join-Path $langs "eng.traineddata")
+          Invoke-WebRequest -Uri "$base/rus.traineddata" -OutFile (Join-Path $langs "rus.traineddata")
+
+      - name: Build portable package
+        shell: powershell
+        run: .\packaging\build_portable.ps1 -Python "python" -SkipTests -WithOcr -TesseractDir "C:\Program Files\Tesseract-OCR"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenShoter-win64
+          path: dist/ScreenShoter-*-win64.zip
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/ScreenShoter-*-win64.zip
+          generate_release_notes: true

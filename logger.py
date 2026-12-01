@@ -1,48 +1,94 @@
+"""Логирование приложения.
+
+Работает и в pythonw.exe, где sys.stderr отсутствует. Файл лога создаётся
+в папке данных (рядом с программой или в %APPDATA%\\ScreenShoter).
+"""
+
 import glob
 import logging
 import os
+import sys
 from datetime import datetime
 
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
-LOG_DIR = os.path.join(APP_DIR, "logs")
+import paths
+
 KEEP_SESSIONS = 30
 
 _NAME = "screenschoter"
 _initialized = False
+_log_path = None
 
 _FORMAT = "[%(asctime)s.%(msecs)03d] [%(levelname)s] %(message)s"
 _DATEFMT = "%Y-%m-%d %H:%M:%S"
 
+# Без этого logging пытается писать в sys.stderr и печатает traceback
+# внутри обработчика, когда stderr равен None (pythonw).
+logging.raiseExceptions = False
+
+
+def log_path():
+    """Путь текущего лог-файла (или None, если файл создать не удалось)."""
+    return _log_path
+
 
 def setup():
-    global _initialized
+    global _initialized, _log_path
     if _initialized:
         return
     _initialized = True
-    os.makedirs(LOG_DIR, exist_ok=True)
+
     log = logging.getLogger(_NAME)
     log.setLevel(logging.INFO)
-    if not log.handlers:
-        fname = os.path.join(
-            LOG_DIR,
-            f"session_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}_{os.getpid()}.log",
-        )
-        formatter = logging.Formatter(_FORMAT, _DATEFMT)
-        fh = logging.FileHandler(fname, encoding="utf-8")
-        fh.setLevel(logging.INFO)
-        fh.setFormatter(formatter)
-        log.addHandler(fh)
-        sh = logging.StreamHandler()
-        sh.setLevel(logging.INFO)
-        sh.setFormatter(formatter)
-        log.addHandler(sh)
-        info(f"Лог-файл сессии: {fname}")
-    _cleanup()
+    log.propagate = False
 
+    if log.handlers:
+        return
 
-def _cleanup():
+    formatter = logging.Formatter(_FORMAT, _DATEFMT)
+
     try:
-        files = sorted(glob.glob(os.path.join(LOG_DIR, "session_*.log")))
+        log_dir = paths.logs_dir()
+    except Exception:
+        log_dir = None
+
+    if log_dir:
+        fname = os.path.join(
+            log_dir,
+            "session_%s_%d.log"
+            % (datetime.now().strftime("%Y-%m-%d_%H-%M-%S"), os.getpid()),
+        )
+        try:
+            fh = logging.FileHandler(fname, encoding="utf-8", errors="replace")
+            fh.setLevel(logging.INFO)
+            fh.setFormatter(formatter)
+            log.addHandler(fh)
+            _log_path = fname
+        except OSError:
+            _log_path = None
+
+    # Консоль есть только при запуске через python.exe / из терминала.
+    if sys.stderr is not None:
+        try:
+            sh = logging.StreamHandler()
+            sh.setLevel(logging.INFO)
+            sh.setFormatter(formatter)
+            log.addHandler(sh)
+        except Exception:
+            pass
+
+    if not log.handlers:
+        log.addHandler(logging.NullHandler())
+
+    if _log_path:
+        info("Лог-файл сессии: %s" % _log_path)
+    _cleanup(log_dir)
+
+
+def _cleanup(log_dir):
+    if not log_dir:
+        return
+    try:
+        files = sorted(glob.glob(os.path.join(log_dir, "session_*.log")))
         for old in files[:-KEEP_SESSIONS]:
             os.remove(old)
     except OSError:
@@ -72,4 +118,4 @@ def exception(msg):
 
 
 def child(name):
-    return logging.getLogger(f"{_NAME}.{name}")
+    return logging.getLogger("%s.%s" % (_NAME, name))

@@ -1,9 +1,25 @@
 import copy
+import math
 import time
 import tkinter as tk
-from PIL import Image, ImageDraw, ImageTk, ImageFilter
+from tkinter import font as tkfont
+
+from PIL import Image, ImageDraw, ImageFilter, ImageTk
+
 import logger as L
-from .constants import TEXT_SIZE, TEXT_FONT, FRAME_COLOR, HANDLE, MIN_SIZE
+
+from .constants import FRAME_COLOR, HANDLE, MIN_SIZE, TEXT_FONT, TEXT_SIZE
+
+
+def _text_widget_width(text):
+    try:
+        f = tkfont.Font(font=TEXT_FONT)
+    except tk.TclError:
+        return len(text) + 2
+    lines = text.split("\n") if text else [""]
+    px = max(f.measure(line) for line in lines)
+    unit = max(1, f.measure("0"))
+    return min(max(int(math.ceil(px / unit)) + 2, 2), 300)
 
 
 class ToolsMixin:
@@ -50,7 +66,7 @@ class ToolsMixin:
         items = []
         t = s["type"]
 
-        if t == "blur" and s.get("shape") == "rect" and len(s.get("points", [])) >= 2:
+        if t in ("blur", "eraser") and s.get("shape") == "rect" and len(s.get("points", [])) >= 2:
             p0, p1 = s["points"][:2]
             items.append((
                 "rect",
@@ -121,8 +137,12 @@ class ToolsMixin:
 
         L.info(f"Перемещён элемент: {s['type']}")
 
-    def _hit_stroke(self, x, y):
+    def _hit_stroke(self, x, y, allow_blur=True):
         for s in reversed(self._strokes):
+            if s.get("type") == "eraser":
+                continue
+            if s.get("type") == "blur" and not allow_blur:
+                continue
             if self._stroke_hit(s, x, y):
                 return s
         return None
@@ -130,30 +150,13 @@ class ToolsMixin:
     def _stroke_hit(self, s, x, y):
         t = s["type"]
 
-        if t == "blur" and s.get("shape") == "rect" and len(s.get("points", [])) >= 2:
+        if t in ("blur", "eraser") and s.get("shape") == "rect" and len(s.get("points", [])) >= 2:
             p0, p1 = s["points"][:2]
-
-            lx = min(p0[0], p1[0])
-            ly = min(p0[1], p1[1])
-            rx = max(p0[0], p1[0])
-            ry = max(p0[1], p1[1])
-
             tol = 10
 
-            inside = lx - tol <= x <= rx + tol and ly - tol <= y <= ry + tol
-            if not inside:
-                return False
-
-            # Если элемент уже выбран, разрешаем тащить его за внутреннюю область.
-            if s is getattr(self, "_stroke_selected", None):
-                return True
-
-            # Иначе реагируем только на границу, чтобы не мешать выделению области.
             return (
-                x <= lx + tol or
-                x >= rx - tol or
-                y <= ly + tol or
-                y >= ry - tol
+                min(p0[0], p1[0]) - tol <= x <= max(p0[0], p1[0]) + tol
+                and min(p0[1], p1[1]) - tol <= y <= max(p0[1], p1[1]) + tol
             )
 
         tol = max(s.get("width", 4) / 2 + 6, 12)
@@ -183,9 +186,12 @@ class ToolsMixin:
         s = {
             "type": self._tool,
             "color": self._color,
-            "width": max(16, self._width_v) if self._tool == "blur" else self._width_v,
+            "width": self._width_v,
             "points": [(event.x, event.y)],
         }
+        if self._tool in ("blur", "eraser"):
+            s["shape"] = "rect"
+
         if self._tool == "blur":
             s["shape"] = "rect"
             s["blur_radius"] = max(24, min(s["width"] * 3, 48))
@@ -209,7 +215,13 @@ class ToolsMixin:
 
     def _stroke_preview(self, s):
         if s["type"] == "eraser":
-            return None
+            return self.canvas.create_rectangle(
+                s["points"][0][0], s["points"][0][1],
+                s["points"][0][0], s["points"][0][1],
+                outline="#ff5555",
+                width=2,
+                dash=(4, 3),
+            )
 
         x0, y0 = s["points"][0]
 
@@ -240,11 +252,7 @@ class ToolsMixin:
     def _update_stroke(self, event):
         s = self._stroke
         x1, y1 = event.x, event.y
-        if s["type"] == "eraser":
-            s["points"].append((x1, y1))
-            self._erase_preview()
-            return
-        if s["type"] == "blur":
+        if s["type"] in ("eraser", "blur"):
             if len(s["points"]) == 1:
                 s["points"].append((x1, y1))
             else:
@@ -256,7 +264,10 @@ class ToolsMixin:
                 ly, ry = sorted((y0, y1))
                 self.canvas.coords(s["item"], lx, ly, rx, ry)
 
-            self._schedule_blur_preview()
+            if s["type"] == "blur":
+                self._schedule_blur_preview()
+            else:
+                self._erase_preview()
             return
         if s["type"] == "pen":
             s["points"].append((x1, y1))
@@ -284,20 +295,22 @@ class ToolsMixin:
         cw, ch = self._bright_rgb.size
         if cw <= 0 or ch <= 0:
             return
-        pts = []
-        for x, y in self._stroke["points"]:
-            pts.append((min(max(x, lx), rx), min(max(y, ly), ry)))
-        mask = Image.new("L", (cw, ch), 0)
-        w = self._stroke["width"]
-        d = ImageDraw.Draw(mask)
-        d.line(
-            [(x - lx, y - ly) for x, y in pts],
-            fill=255, width=w, joint="curve",
+        pts = self._stroke.get("points", [])
+        if len(pts) < 1:
+            return
+        x0, y0 = pts[0]
+        x1, y1 = pts[-1]
+        ex0 = min(max(min(x0, x1), lx), rx)
+        ey0 = min(max(min(y0, y1), ly), ry)
+        ex1 = min(max(max(x0, x1), lx), rx)
+        ey1 = min(max(max(y0, y1), ly), ry)
+        if ex1 <= ex0 or ey1 <= ey0:
+            return
+        ox, oy = ex0 - lx, ey0 - ly
+        self._bright_rgb.paste(
+            self._bright_base.crop((ex0 - lx, ey0 - ly, ex1 - lx, ey1 - ly)),
+            (ox, oy),
         )
-        for px, py in (pts[0], pts[-1]):
-            r = w / 2
-            d.ellipse((px - lx - r, py - ly - r, px + lx + r, py + ly + r), fill=255)
-        self._bright_rgb.paste(self._bright_base, (0, 0), mask=mask)
         self._bright_photo = ImageTk.PhotoImage(self._bright_rgb)
         self.canvas.itemconfigure(self._bright_item, image=self._bright_photo)
 
@@ -319,7 +332,7 @@ class ToolsMixin:
         if "item" in s:
             del s["item"]
 
-        if s["type"] == "blur":
+        if s["type"] in ("blur", "eraser"):
             if len(s.get("points", [])) < 2:
                 self._invalidate_blur_preview()
                 self._refresh_bright()
@@ -339,7 +352,7 @@ class ToolsMixin:
             s["points"] = [(lx, ly), (rx, ry)]
 
         else:
-            if s["type"] in ("pen", "eraser") and len(s["points"]) < 2:
+            if s["type"] == "pen" and len(s["points"]) < 2:
                 s["points"] = [s["points"][0], s["points"][0]]
 
             if s["type"] in ("line", "arrow", "rect", "ellipse") and len(s["points"]) < 2:
@@ -392,11 +405,15 @@ class ToolsMixin:
         def grow(_ev=None):
             try:
                 row = int(entry.index("end-1c").split(".")[0])
+                text = entry.get("1.0", "end-1c")
             except tk.TclError:
                 return
             h = min(max(row, 1), 10)
             if h != int(entry.cget("height")):
                 entry.configure(height=h)
+            w = _text_widget_width(text)
+            if w != int(entry.cget("width")):
+                entry.configure(width=w)
 
         def newline(_ev=None):
             entry.insert("insert", "\n")
@@ -669,7 +686,7 @@ class ToolsMixin:
 
             return x + bb[0], y + bb[1], x + bb[2], y + bb[3]
 
-        if t == "blur" and s.get("shape") == "rect" and len(pts) >= 2:
+        if t in ("blur", "eraser") and s.get("shape") == "rect" and len(pts) >= 2:
             p0, p1 = pts[:2]
 
             return (
@@ -797,7 +814,7 @@ class ToolsMixin:
             s["points"] = [(left, top), (right, bottom)]
             return
 
-        if t == "blur" and s.get("shape") == "rect":
+        if t in ("blur", "eraser") and s.get("shape") == "rect":
             s["points"] = [(left, top), (right, bottom)]
             return
 
