@@ -33,3 +33,8 @@ tessdata/
 *.zip
 Thumbs.db
 desktop.ini
+
+# launcher: versions, pointer and logs are local runtime state
+/versions/
+/current/
+/logs/
