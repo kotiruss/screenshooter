@@ -25,8 +25,6 @@ DEFAULTS = {
     "auto_save": True,
     "theme": "dark",
     "hotkey_printscreen": True,
-    "hotkey_region": True,
-    "region_hotkey_pref": "Ctrl+Shift+A",
     "minimize_to_tray": True,
     "start_in_tray": True,
 }
@@ -179,7 +177,7 @@ def load():
         cfg["jpeg_quality"] = 100
     for key in (
         "copy_to_clipboard", "auto_save", "hotkey_printscreen",
-        "hotkey_region", "minimize_to_tray", "start_in_tray",
+        "minimize_to_tray", "start_in_tray",
     ):
         cfg[key] = bool(cfg.get(key, DEFAULTS[key]))
     if not str(cfg.get("filename_template") or "").strip():

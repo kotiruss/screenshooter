@@ -4,24 +4,26 @@ import pytest
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows-only application")
 
-from hotkeys import GlobalHotKeys  # noqa: E402
+from hotkeys import PRINT_COMBOS, GlobalHotKeys  # noqa: E402
 
 
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        ("Ctrl+Shift+A", "Ctrl+Shift+A"),
-        ("ctrl+shift+a", "Ctrl+Shift+A"),
-        ("  Ctrl+Shift+A  ", "Ctrl+Shift+A"),
-        ("Ctrl + Shift + A", "Ctrl+Shift+A"),
-        ("Ctrl+Alt+A", "Ctrl+Alt+A"),
-        ("Ctrl+Win+Alt+Shift+A", "Ctrl+Win+Alt+Shift+A"),
-    ],
-)
-def test_normalize_known_combinations(raw, expected):
-    assert GlobalHotKeys._normalize(raw) == expected
+def test_printscreen_combinations():
+    names = [name for name, _, _ in PRINT_COMBOS]
+    assert names == [
+        "PrintScreen",
+        "Ctrl+PrintScreen",
+        "Shift+PrintScreen",
+        "Alt+PrintScreen",
+    ]
 
 
-@pytest.mark.parametrize("raw", ["", None, "Ctrl+Q", "PrintScreen"])
-def test_normalize_unknown_combinations(raw):
-    assert GlobalHotKeys._normalize(raw) is None
+def test_disabled_hotkey_clears_active_state(monkeypatch):
+    hotkeys = GlobalHotKeys.__new__(GlobalHotKeys)
+    hotkeys.printscreen_hotkey = "PrintScreen"
+    hotkeys._registered = []
+    hotkeys._ids = {}
+    monkeypatch.setattr(hotkeys, "_unregister_all", lambda: None)
+
+    hotkeys._apply_internal(False)
+
+    assert hotkeys.printscreen_hotkey is None

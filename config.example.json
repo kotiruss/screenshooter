@@ -7,8 +7,6 @@
   "auto_save": true,
   "theme": "dark",
   "hotkey_printscreen": true,
-  "hotkey_region": true,
-  "region_hotkey_pref": "Ctrl+Shift+A",
   "minimize_to_tray": true,
   "start_in_tray": true
 }

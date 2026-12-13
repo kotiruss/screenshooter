@@ -67,7 +67,6 @@ The application sends no data over the network and collects no telemetry.
 ## Hotkeys
 
 - **PrintScreen** — select a screen region.
-- **Ctrl+Shift+A** — alternative region hotkey.
 - **ESC** — cancel selection.
 - **Ctrl+Z** — undo the last stroke.
 - **Delete** — delete the selected annotation.

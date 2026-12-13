@@ -28,5 +28,8 @@ tessdata/
 *.lnk
 .vscode/
 .idea/
+
+# Local archives
+*.zip
 Thumbs.db
 desktop.ini

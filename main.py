@@ -147,11 +147,7 @@ class App:
 
         self.hotkeys = GlobalHotKeys(self.events)
         self.hotkeys.start()
-        self.hotkeys.apply(
-            self.cfg.get("hotkey_printscreen", True),
-            self.cfg.get("hotkey_region", True),
-            self.cfg.get("region_hotkey_pref"),
-        )
+        self.hotkeys.apply(self.cfg.get("hotkey_printscreen", True))
         self.update_hotkeys_label()
 
         self._init_tray()
@@ -167,7 +163,7 @@ class App:
             return
         menu = pystray.Menu(
             pystray.MenuItem("Открыть", lambda *a: self.events.put(("open",))),
-            pystray.MenuItem("Сделать снимок", lambda *a: self.events.put(("hotkey", "region"))),
+            pystray.MenuItem("Сделать снимок", lambda *a: self.events.put(("capture",))),
             pystray.MenuItem("Настройки", lambda *a: self.events.put(("settings",))),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Перезапустить", lambda *a: self.events.put(("restart",))),
@@ -199,16 +195,15 @@ class App:
         kind = ev[0]
         if kind == "hotkey":
             hotkey_name = ev[1] if len(ev) > 1 else None
-            if hotkey_name in ("printscreen", "region"):
-                label = (
-                    self.hotkeys.printscreen_hotkey or "PrintScreen"
-                    if hotkey_name == "printscreen"
-                    else self.hotkeys.region_hotkey or self.cfg.get("region_hotkey_pref", "Ctrl+Shift+A")
-                )
+            if hotkey_name == "printscreen":
+                label = self.hotkeys.printscreen_hotkey or "PrintScreen"
                 L.info(f"Горячая клавиша ({label}): выделение области")
                 self.start_selection()
             else:
                 L.warning(f"Неизвестный хоткей: {hotkey_name}")
+        elif kind == "capture":
+            L.info("Выделение области из трея")
+            self.start_selection()
         elif kind == "settings":
             self.open_settings()
         elif kind == "open":
@@ -216,9 +211,6 @@ class App:
             self.root.deiconify()
             self.root.lift()
             self.root.focus_force()
-        elif kind == "hotkey_active":
-            L.info(f"Активная комбинация выделения: {ev[1]}")
-            self.update_hotkeys_label()
         elif kind == "printkeys_active":
             L.info(f"Активная клавиша PrintScreen: {ev[1]}")
             self.update_hotkeys_label()
@@ -233,12 +225,9 @@ class App:
             self.quit()
 
     def _hotkey_summary(self):
-        parts = []
         if self.cfg.get("hotkey_printscreen", True):
-            parts.append(self.hotkeys.printscreen_hotkey or "PrintScreen")
-        if self.cfg.get("hotkey_region", True):
-            parts.append(self.hotkeys.region_hotkey or self.cfg.get("region_hotkey_pref", "Ctrl+Shift+A"))
-        return ", ".join(parts) if parts else "—"
+            return self.hotkeys.printscreen_hotkey or "PrintScreen"
+        return "—"
 
     def update_hotkeys_label(self):
         self._lbl_hotkeys.configure(
@@ -482,22 +471,6 @@ class SettingsWindow(ctk.CTkToplevel):
             row=row, column=0, sticky="w", padx=20, pady=2
         )
         row += 1
-        self._hk_rg_var = tk.BooleanVar(value=bool(cfg.get("hotkey_region", True)))
-        ctk.CTkCheckBox(self, text="Выделение области", variable=self._hk_rg_var).grid(
-            row=row, column=0, sticky="w", padx=20, pady=2
-        )
-        row += 1
-        ctk.CTkLabel(self, text="Комбинация (если занята, подставится другая):",
-                     text_color="#666666", font=ctk.CTkFont(size=11)).grid(
-            row=row, column=0, sticky="w", padx=20, pady=(0, 2)
-        )
-        row += 1
-        self._hk_cmb_var = tk.StringVar(value=cfg.get("region_hotkey_pref", "Ctrl+Shift+A"))
-        ctk.CTkOptionMenu(
-            self, values=["Ctrl+Shift+A", "Ctrl+Alt+A", "Ctrl+Win+Alt+Shift+A"],
-            variable=self._hk_cmb_var, width=260,
-        ).grid(row=row, column=0, sticky="w", padx=20, pady=2)
-        row += 1
 
         self._btn_save = ctk.CTkButton(self, text="Сохранить", height=38, command=self._save)
         self._btn_save.grid(row=row, column=0, columnspan=2, sticky="ew", padx=20, pady=(16, 16))
@@ -547,14 +520,9 @@ class SettingsWindow(ctk.CTkToplevel):
         self.cfg["minimize_to_tray"] = self._min_tray_var.get()
         self.cfg["start_in_tray"] = self._start_tray_var.get()
         self.cfg["hotkey_printscreen"] = self._hk_ps_var.get()
-        self.cfg["hotkey_region"] = self._hk_rg_var.get()
-        self.cfg["region_hotkey_pref"] = self._hk_cmb_var.get()
         S.save(self.cfg)
         L.info(f"Настройки сохранены: {self.cfg}")
-        self.app.hotkeys.apply(
-            self.cfg["hotkey_printscreen"], self.cfg["hotkey_region"],
-            self.cfg["region_hotkey_pref"],
-        )
+        self.app.hotkeys.apply(self.cfg["hotkey_printscreen"])
         self.app.update_hotkeys_label()
         self.app.lbl_status.configure(text="Настройки сохранены")
         self.destroy()
