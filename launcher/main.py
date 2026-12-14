@@ -27,10 +27,9 @@ import lconfig
 import lpaths
 import ui
 import update
+import versions
 from github import Candidate, GitHubError
 from llog import Log
-
-import versions
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -238,7 +237,7 @@ def cmd_settings(layout, config, log) -> None:
             f'3. хранить версий:            {config.max_versions_to_keep}',
             f'4. закреплённая версия:       {config.pinned_version or "-"}',
             f'5. репозиторий:               {config.repo}',
-            '0. назад',
+            f'0. назад',
         ], title='настройки', footer=f'файл: {config.path}'))
         choice = ui.ask('пункт', '0')
         if choice in ('0', ''):
