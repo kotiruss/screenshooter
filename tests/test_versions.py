@@ -1,4 +1,6 @@
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -51,6 +53,44 @@ def test_bootstrap_imports_from_any_working_directory(tmp_path):
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_bootstrap_explains_incomplete_copy(tmp_path):
+    # Копия без src/ раньше падала голым traceback: "No module named ...".
+    # Пользователь должен увидеть причину и ссылку на релизы, а подробности —
+    # в logs\setup.log.
+    root = tmp_path / "ScreenShoter"
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy2(ROOT / "scripts" / "bootstrap.py", root / "scripts" / "bootstrap.py")
+
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env["PYTHONIOENCODING"] = "utf-8"
+    result = subprocess.run(
+        [sys.executable, str(root / "scripts" / "bootstrap.py"), "--check"],
+        cwd=str(tmp_path),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 2, output
+    assert "Traceback (most recent call last)" not in output
+    assert "Папка программы неполная" in output
+    assert "releases" in output
+
+    log = root / "logs" / "setup.log"
+    assert log.is_file()
+    assert "ModuleNotFoundError" in log.read_text(encoding="utf-8")
+
+
+def test_start_bat_explains_broken_layout():
+    text = (ROOT / "start.bat").read_text(encoding="utf-8", errors="replace")
+    assert "scripts\\bootstrap.py" in text
+    assert "src\\main.py" in text
+    assert "releases" in text
 
 
 def test_readme_mentions_supported_python():

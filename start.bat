@@ -6,6 +6,19 @@ cd /d "%~dp0"
 set "BOOTSTRAP=%~dp0scripts\bootstrap.py"
 if not exist "%BOOTSTRAP%" (
     echo [ERROR] scripts\bootstrap.py not found next to start.bat.
+    if exist "%~dp0bootstrap.py" (
+        echo         This folder is only partially updated: the old bootstrap.py
+        echo         is still in the root, the new scripts\bootstrap.py is missing.
+    )
+    echo         Download the latest release and unpack it into a new empty folder:
+    echo         https://github.com/kotiruss/screenshooter/releases
+    pause
+    exit /b 1
+)
+if not exist "%~dp0src\main.py" (
+    echo [ERROR] src\main.py not found next to start.bat.
+    echo         The folder is incomplete. Unpack the whole release archive into a
+    echo         new empty folder: https://github.com/kotiruss/screenshooter/releases
     pause
     exit /b 1
 )
