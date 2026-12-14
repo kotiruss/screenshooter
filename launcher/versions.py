@@ -23,7 +23,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from lpaths import PROTECTED_FILES, PROTECTED_TOP, IsolationError, Layout
+from lpaths import Layout, PROTECTED_FILES, PROTECTED_TOP, IsolationError
 
 STATE_VERSION = 1
 
