@@ -2,7 +2,7 @@
 
 «Программное обеспечение предоставляется "как есть" (AS IS), без каких-либо гарантий».
 
-[English version](README.en.md)
+[English version](docs/README.en.md)
 
 Инструмент для создания снимков экрана на Windows: выделение области,
 редактирование (карандаш, линия, стрелка, прямоугольник, эллипс, текст,
@@ -70,7 +70,7 @@ start.bat --console        :: запустить с консолью (для д�
 | `start.bat` | Обычный запуск (при необходимости сам всё доустановит) |
 | `setup.bat` | Только подготовка окружения, без запуска приложения |
 | `make_shortcut.bat` | Создаёт ярлык ScreenShoter на рабочем столе |
-| `bootstrap.py` | Логика поиска Python, установки и запуска |
+| `scripts/bootstrap.py` | Логика поиска Python, установки и запуска |
 | `config.example.json` | Пример настроек; рабочий `config.json` создаётся сам |
 | `requirements.txt` | Зафиксированные зависимости |
 | `tessdata/` | Комплект Tesseract и языковые данные (eng, rus) — не хранится в git |
@@ -161,9 +161,10 @@ src/main.py             точка входа, главное окно, трей
 src/version.py          версия приложения
 src/core/               пути, настройки, логи, захват экрана, горячие клавиши
 src/overlay/            оверлей выделения и редактор
-bootstrap.py            поиск Python, .venv, установка зависимостей
-launcher/               launcher версий и обновлений
+scripts/bootstrap.py    поиск Python, .venv, установка зависимостей
 scripts/                вспомогательные скрипты разработки
+launcher/               launcher версий и обновлений
+docs/                   документация проекта
 tests/                  автотесты (pytest)
 packaging/              PyInstaller + Inno Setup
 ```
@@ -208,10 +209,10 @@ packaging/              PyInstaller + Inno Setup
 
 ## Участие в проекте
 
-См. [CONTRIBUTING.md](CONTRIBUTING.md). Уязвимости — по инструкции из
-[SECURITY.md](SECURITY.md).
+См. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Уязвимости — по инструкции из
+[docs/SECURITY.md](docs/SECURITY.md).
 
 ## Лицензия
 
 Код распространяется по лицензии [MIT](LICENSE). Сторонние компоненты и их
-лицензии перечислены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+лицензии перечислены в [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).

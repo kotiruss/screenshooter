@@ -1,6 +1,6 @@
 # ScreenShoter
 
-[Русская версия](README.md)
+[Русская версия](../README.md)
 
 A Windows screenshot tool with region selection, annotation (pen, line, arrow,
 rectangle, ellipse, text, blur, eraser), PNG/JPEG export, clipboard copy and
@@ -122,9 +122,10 @@ src/main.py             entry point, main window, tray
 src/version.py          application version
 src/core/               paths, settings, logging, screen capture, hotkeys
 src/overlay/            selection overlay and annotation editor
-bootstrap.py            Python discovery, .venv, dependency installation
-launcher/               version and update launcher
+scripts/bootstrap.py    Python discovery, .venv, dependency installation
 scripts/                development helper scripts
+launcher/               version and update launcher
+docs/                   project documentation
 tests/                  pytest suite
 packaging/              PyInstaller and Inno Setup
 ```
@@ -163,5 +164,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). For security issues, follow
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Third-party components are listed in
+MIT — see [LICENSE](../LICENSE). Third-party components are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

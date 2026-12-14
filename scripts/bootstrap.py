@@ -26,9 +26,14 @@ import subprocess
 import sys
 import time
 
-from src import version
+# Скрипт лежит в scripts/, данные и .venv — в корне проекта. Корень добавляем
+# в sys.path, чтобы импортировать пакет src при запуске из любого каталога.
+APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
 
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
+from src import version  # noqa: E402
+
 VENV_DIR = os.path.join(APP_DIR, ".venv")
 VENV_PY = os.path.join(VENV_DIR, "Scripts", "python.exe")
 VENV_PYW = os.path.join(VENV_DIR, "Scripts", "pythonw.exe")
@@ -689,7 +694,7 @@ def _reexec_for_recreate(argv):
     try:
         return subprocess.call(command, cwd=APP_DIR)
     except OSError as exc:
-        return fail("Не удалось перезапустить bootstrap.py: %s" % exc)
+        return fail("Не удалось перезапустить scripts/bootstrap.py: %s" % exc)
 
 
 def main(argv=None):

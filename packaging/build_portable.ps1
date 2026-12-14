@@ -82,20 +82,27 @@ function Copy-ItemIfExists {
 function Copy-ProjectDocs {
     param([string]$Target)
 
+    $docs = Join-Path $Root "docs"
+
     foreach ($name in @(
         "LICENSE",
-        "THIRD_PARTY_NOTICES.md",
         "README.md",
-        "README.en.md",
-        "CHANGELOG.md",
-        "CONTRIBUTING.md",
-        "SECURITY.md",
         "config.example.json"
     )) {
         Copy-ItemIfExists (Join-Path $Root $name) $Target
     }
 
-    Copy-ItemIfExists (Join-Path $Root "CODE_OF_CONDUCT.md") $Target
+    foreach ($name in @(
+        "THIRD_PARTY_NOTICES.md",
+        "README.en.md",
+        "CHANGELOG.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md"
+    )) {
+        Copy-ItemIfExists (Join-Path $docs $name) $Target
+    }
+
+    Copy-ItemIfExists (Join-Path $docs "CODE_OF_CONDUCT.md") $Target
 }
 
 function Copy-PythonLicences {
