@@ -10,6 +10,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Application modules moved from the project root into the `src` package
   (`src/main.py`, `src/core/`, `src/overlay/`); launch via `python -m src.main`.
+- Launcher script moved to `scripts/bootstrap.py`; `start.bat` and the launcher
+  config updated, so the project root contains no Python modules.
+- Documentation moved to `docs/`; the root keeps only `AGENTS.md`, `README.md`
+  and `LICENSE`. README links, packaging and tests updated accordingly.
 - Bootstrap, tests, packaging and documentation updated for the new layout.
 
 ## [1.0.0] — 2026-12-01

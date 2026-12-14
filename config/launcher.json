@@ -1,7 +1,7 @@
 {
     "repo":  "kotiruss/screenshooter",
     "branch":  "main",
-    "run":  "python bootstrap.py",
+    "run":  "python scripts/bootstrap.py",
     "title":  "ScreenShoter",
     "check_updates":  true,
     "auto_check_on_start":  true,

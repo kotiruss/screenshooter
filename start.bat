@@ -3,9 +3,9 @@ setlocal EnableExtensions
 chcp 65001 >nul 2>nul
 cd /d "%~dp0"
 
-set "BOOTSTRAP=%~dp0bootstrap.py"
+set "BOOTSTRAP=%~dp0scripts\bootstrap.py"
 if not exist "%BOOTSTRAP%" (
-    echo [ERROR] bootstrap.py not found next to start.bat.
+    echo [ERROR] scripts\bootstrap.py not found next to start.bat.
     pause
     exit /b 1
 )

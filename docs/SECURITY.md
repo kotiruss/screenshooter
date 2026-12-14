@@ -13,7 +13,7 @@ vulnerability) or contact the maintainer listed in `pyproject.toml`.
 
 Include:
 
-- affected version (see `version.py`);
+- affected version (see `src/version.py`);
 - Windows version;
 - a description of the impact and reproduction steps;
 - any suggested fix.
