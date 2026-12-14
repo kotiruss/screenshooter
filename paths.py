@@ -14,7 +14,7 @@ IS_FROZEN = bool(getattr(sys, "frozen", False))
 
 if IS_FROZEN:
     # PyInstaller: sys.executable — это ScreenShoter.exe, а ресурсы лежат
-    # в _internal (sys._MEIPASS). Данные пишем рядом с exe.
+    # в _internal (sys._MEIPASS). Данные пишем рядом с exe, а не в _internal.
     APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
     BUNDLE_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 else:
