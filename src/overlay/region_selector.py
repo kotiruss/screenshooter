@@ -2,9 +2,9 @@ import tkinter as tk
 
 from PIL import ImageEnhance, ImageTk
 
-import logger as L
-from capture import virtual_screen
-from settings import load_tool_widths
+from src.core import logger as L
+from src.core.capture import virtual_screen
+from src.core.settings import load_tool_widths
 
 from .constants import (
     FRAME_COLOR,

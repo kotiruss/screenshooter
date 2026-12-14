@@ -12,7 +12,7 @@ py -3 -m venv .venv
 Run the application with a console:
 
 ```bat
-.venv\Scripts\python.exe main.py
+.venv\Scripts\python.exe -m src.main
 ```
 
 ## Checks
@@ -30,7 +30,7 @@ CI runs the same checks on Windows for Python 3.11–3.13.
 - Keep modules importable without optional dependencies (`pystray`, OpenCV,
   pytesseract). Optional imports must stay lazy and guarded.
 - All user-facing strings are currently Russian; keep new UI text consistent.
-- Preserve the portable data-directory behaviour in `paths.py`.
+- Preserve the portable data-directory behaviour in `src/core/paths.py`.
 - Never write secrets or machine-specific absolute paths into the repository.
 
 ## Pull requests
@@ -44,7 +44,7 @@ CI runs the same checks on Windows for Python 3.11–3.13.
 
 ## Release checklist
 
-1. Bump `version.py` and `pyproject.toml` to the same version.
+1. Bump `src/version.py` and `pyproject.toml` to the same version.
 2. Update `CHANGELOG.md`.
 3. Run tests, ruff and a manual smoke test (capture, annotate, OCR, tray).
 4. Build with `packaging\build_portable.ps1 -WithOcr`.

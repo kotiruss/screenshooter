@@ -7,7 +7,7 @@
   * создаёт рядом с программой виртуальное окружение .venv;
   * устанавливает зависимости (при сбое — обязательный минимум);
   * запоминает результат, чтобы следующие запуски были мгновенными;
-  * запускает main.py через pythonw.exe (без окна консоли).
+  * запускает src/main.py через pythonw.exe (без окна консоли).
 
 Параметры:
   --setup-only   только подготовить окружение, не запускать приложение;
@@ -26,7 +26,7 @@ import subprocess
 import sys
 import time
 
-import version
+from src import version
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 VENV_DIR = os.path.join(APP_DIR, ".venv")
@@ -34,7 +34,7 @@ VENV_PY = os.path.join(VENV_DIR, "Scripts", "python.exe")
 VENV_PYW = os.path.join(VENV_DIR, "Scripts", "pythonw.exe")
 MARKER_PATH = os.path.join(VENV_DIR, ".screenshooter_ready.json")
 REQUIREMENTS_PATH = os.path.join(APP_DIR, "requirements.txt")
-MAIN_PATH = os.path.join(APP_DIR, "main.py")
+MAIN_PATH = os.path.join(APP_DIR, "src", "main.py")
 
 MIN_PYTHON = version.MIN_PYTHON
 MARKER_VERSION = 3
@@ -90,7 +90,7 @@ def say(message=""):
 
 def log_to_file(message):
     try:
-        import paths
+        from src.core import paths
 
         log_dir = paths.logs_dir()
         path = os.path.join(log_dir, "setup.log")
@@ -595,7 +595,7 @@ def print_check():
         say("Окружение .venv: не создано")
 
     try:
-        import paths
+        from src.core import paths
 
         say("Данные приложения: %s" % paths.data_dir())
         say("Логи: %s" % paths.logs_dir())
@@ -604,7 +604,7 @@ def print_check():
         say("Не удалось определить пути: %r" % (exc,))
 
     if not os.path.isfile(MAIN_PATH):
-        say("main.py не найден!")
+        say("src/main.py не найден!")
         return 1
     return 0
 
@@ -618,7 +618,7 @@ def launch(console=False):
     if not os.path.isfile(exe):
         exe = VENV_PY
 
-    cmd = [exe, MAIN_PATH]
+    cmd = [exe, "-m", "src.main"]
     say("Запускаю ScreenShoter …")
     log_to_file("Запуск: %s" % " ".join(cmd))
 

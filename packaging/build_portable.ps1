@@ -59,11 +59,17 @@ function Resolve-Python {
 
 function Get-AppVersion {
     param([string]$PythonExe)
-    $value = & $PythonExe -c "import version; print(version.__version__)"
-    if ($LASTEXITCODE -ne 0) {
-        throw "Failed to read version.py"
+    Push-Location $Root
+    try {
+        $value = & $PythonExe -c "from src import version; print(version.__version__)"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to read src/version.py"
+        }
+        return $value.Trim()
     }
-    return $value.Trim()
+    finally {
+        Pop-Location
+    }
 }
 
 function Copy-ItemIfExists {

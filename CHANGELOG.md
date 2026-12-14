@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Application modules moved from the project root into the `src` package
+  (`src/main.py`, `src/core/`, `src/overlay/`); launch via `python -m src.main`.
+- Bootstrap, tests, packaging and documentation updated for the new layout.
+
 ## [1.0.0] — 2026-12-01
 
 First public release.

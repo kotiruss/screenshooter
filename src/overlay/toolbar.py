@@ -1,8 +1,8 @@
 import time
 import tkinter as tk
 
-import logger as L
-from settings import save_tool_widths
+from src.core import logger as L
+from src.core.settings import save_tool_widths
 
 from .constants import ICON_FONT, ICON_GAP, ICON_SIZE, PALETTE, TOOLBAR_ICONS, WIDTHS
 

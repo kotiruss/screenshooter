@@ -16,8 +16,8 @@ import subprocess
 import time
 from ctypes import wintypes
 
-import logger as L
-import paths
+from src.core import logger as L
+from src.core import paths
 
 _np = None
 _cv2 = None

@@ -1,0 +1,1 @@
+"""ScreenShoter application package."""

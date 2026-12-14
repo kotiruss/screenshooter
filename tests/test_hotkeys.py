@@ -4,7 +4,7 @@ import pytest
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows-only application")
 
-from hotkeys import PRINT_COMBOS, GlobalHotKeys  # noqa: E402
+from src.core.hotkeys import PRINT_COMBOS, GlobalHotKeys  # noqa: E402
 
 
 def test_printscreen_combinations():

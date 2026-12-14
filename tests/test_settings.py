@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-import settings
+from src.core import settings
 
 
 @pytest.fixture

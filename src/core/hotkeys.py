@@ -4,7 +4,7 @@ import threading
 import time
 from ctypes import wintypes
 
-import logger as L
+from src.core import logger as L
 
 user32 = ctypes.windll.user32
 

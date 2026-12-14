@@ -10,7 +10,7 @@ import os
 import sys
 from datetime import datetime
 
-import paths
+from src.core import paths
 
 KEEP_SESSIONS = 30
 

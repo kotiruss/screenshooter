@@ -34,22 +34,11 @@ dev = [
 ]
 
 [tool.setuptools]
-py-modules = [
-    "bootstrap",
-    "capture",
-    "hotkeys",
-    "logger",
-    "main",
-    "paths",
-    "settings",
-    "shortcuts",
-    "single_instance",
-    "version",
-]
+py-modules = ["bootstrap"]
 include-package-data = true
 
 [tool.setuptools.packages.find]
-include = ["overlay*"]
+include = ["src*"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
@@ -63,10 +52,13 @@ exclude = [".venv", "build", "dist", "tessdata"]
 select = ["E", "F", "W", "I"]
 ignore = ["E501"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
 [tool.ruff.lint.per-file-ignores]
-# main.py and bootstrap.py check the Python version before importing
+# src/main.py and bootstrap.py check the Python version before importing
 # third-party packages, so imports intentionally follow executable code.
-"main.py" = ["E402"]
+"src/main.py" = ["E402"]
 "bootstrap.py" = ["E402"]
 
 [tool.pytest.ini_options]

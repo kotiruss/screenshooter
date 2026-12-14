@@ -1,7 +1,7 @@
 """Пути приложения.
 
 По умолчанию приложение остаётся портативным: config.json, logs и
-tool_widths.json лежат рядом с main.py. Если папка проекта недоступна для
+tool_widths.json лежат в корне проекта. Если папка проекта недоступна для
 записи (например, программа установлена в Program Files), данные
 автоматически переносятся в %APPDATA%\\ScreenShoter.
 """
@@ -18,7 +18,9 @@ if IS_FROZEN:
     APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
     BUNDLE_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 else:
-    APP_DIR = os.path.dirname(os.path.abspath(__file__))
+    # paths.py лежит в src/core, а данные приложения — в корне проекта.
+    _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+    APP_DIR = os.path.dirname(os.path.dirname(_PACKAGE_DIR))
     BUNDLE_DIR = APP_DIR
 
 APP_NAME = "ScreenShoter"

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import bootstrap
-import version
+from src import version
 
 ROOT = Path(__file__).resolve().parents[1]
 
