@@ -97,3 +97,16 @@ def test_readme_mentions_supported_python():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "3.11" in text
     assert "3.8" not in text
+
+
+def test_main_runs_as_a_script_from_outside_the_project(tmp_path):
+    """Лаунчер запускает src/main.py файлом: пакет src должен находиться и так."""
+    script = ROOT / "src" / "main.py"
+    proc = subprocess.run(
+        [sys.executable, str(script), "--version"],
+        cwd=str(tmp_path),
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == version.__version__
