@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-import paths
+from src.core import paths
 
 
 def test_probe_creates_directory(tmp_path):

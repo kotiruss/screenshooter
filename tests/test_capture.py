@@ -3,7 +3,7 @@ import os
 import pytest
 from PIL import Image
 
-import capture
+from src.core import capture
 
 
 class TestSanitizeFilename:

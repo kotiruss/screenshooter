@@ -157,13 +157,13 @@ py -3 -m venv .venv
 ## Структура проекта
 
 ```text
-main.py                 точка входа, главное окно, трей
+src/main.py             точка входа, главное окно, трей
+src/version.py          версия приложения
+src/core/               пути, настройки, логи, захват экрана, горячие клавиши
+src/overlay/            оверлей выделения и редактор
 bootstrap.py            поиск Python, .venv, установка зависимостей
-capture.py              захват экрана, сохранение, буфер обмена
-hotkeys.py              глобальные горячие клавиши (Win32)
-settings.py, paths.py   настройки и пути (портативный режим)
-single_instance.py      контроль единственного экземпляра
-overlay/                оверлей выделения и редактор
+launcher/               launcher версий и обновлений
+scripts/                вспомогательные скрипты разработки
 tests/                  автотесты (pytest)
 packaging/              PyInstaller + Inno Setup
 ```

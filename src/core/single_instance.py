@@ -12,8 +12,8 @@ import sys
 import time
 from ctypes import wintypes
 
-import logger as L
-import paths
+from src.core import logger as L
+from src.core import paths
 
 PID_FILE = os.path.join(paths.logs_dir(), "instance.pid")
 

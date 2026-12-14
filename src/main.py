@@ -1,7 +1,7 @@
 import os
 import sys
 
-import version
+from src import version
 
 MIN_PYTHON = version.MIN_PYTHON
 
@@ -38,9 +38,9 @@ import subprocess
 import threading
 import time
 
-import logger as L
-import paths
-import settings as S
+from src.core import logger as L
+from src.core import paths
+from src.core import settings as S
 
 L.setup()
 
@@ -50,17 +50,17 @@ try:
     import customtkinter as ctk
     from PIL import Image, ImageDraw
 
-    from capture import (
+    from src.core.capture import (
         capture_all,
         copy_to_clipboard,
         log_dpi_state,
         save_image,
         set_dpi_aware,
     )
-    from hotkeys import GlobalHotKeys
-    from overlay import RegionSelector, restore_all_taskbars
-    from shortcuts import bind_shortcuts
-    from single_instance import ensure_single_instance, remove_pid_file
+    from src.core.hotkeys import GlobalHotKeys
+    from src.core.single_instance import ensure_single_instance, remove_pid_file
+    from src.overlay import RegionSelector, restore_all_taskbars
+    from src.overlay.shortcuts import bind_shortcuts
 except Exception as exc:
     L.exception("Не удалось загрузить зависимости: %r" % (exc,))
     _fatal_dialog(
@@ -348,8 +348,7 @@ class App:
             args = [sys.executable] + list(sys.argv[1:])
             cwd = paths.APP_DIR
         else:
-            script = os.path.join(paths.APP_DIR, "main.py")
-            args = [sys.executable, script] + list(sys.argv[1:])
+            args = [sys.executable, "-m", "src.main"] + list(sys.argv[1:])
             cwd = paths.APP_DIR
         try:
             subprocess.Popen(args, cwd=cwd)

@@ -8,8 +8,8 @@ import json
 import os
 import tempfile
 
-import logger as L
-import paths
+from src.core import logger as L
+from src.core import paths
 
 CONFIG_PATH = paths.config_path()
 TOOL_WIDTHS_PATH = paths.tool_widths_path()

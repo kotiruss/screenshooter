@@ -12,6 +12,7 @@ import shutil
 from pathlib import Path
 
 from github import Candidate, GitHub, GitHubError
+
 import versions
 
 

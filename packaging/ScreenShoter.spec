@@ -29,7 +29,7 @@ hiddenimports += [
 ]
 
 a = Analysis(
-    [os.path.join(ROOT, "main.py")],
+    [os.path.join(ROOT, "src", "main.py")],
     pathex=[ROOT],
     binaries=binaries,
     datas=datas,

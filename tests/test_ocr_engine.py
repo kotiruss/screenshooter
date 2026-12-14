@@ -1,6 +1,6 @@
 import pytest
 
-from overlay import ocr_engine
+from src.overlay import ocr_engine
 
 
 @pytest.mark.parametrize(

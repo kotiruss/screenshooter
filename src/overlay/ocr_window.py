@@ -1,8 +1,8 @@
 import tkinter as tk
 from tkinter import filedialog, scrolledtext
 
-import logger as L
-from shortcuts import bind_shortcuts
+from src.core import logger as L
+from src.overlay.shortcuts import bind_shortcuts
 
 
 class OCRResultWindow(tk.Toplevel):

@@ -6,7 +6,7 @@ from tkinter import font as tkfont
 
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
-import logger as L
+from src.core import logger as L
 
 from .constants import FRAME_COLOR, HANDLE, MIN_SIZE, TEXT_FONT, TEXT_SIZE
 

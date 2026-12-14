@@ -8,8 +8,8 @@ from datetime import datetime
 import mss
 from PIL import Image
 
-import logger as L
-import paths
+from src.core import logger as L
+from src.core import paths
 
 CF_DIB = 8
 GMEM_MOVEABLE = 0x0002

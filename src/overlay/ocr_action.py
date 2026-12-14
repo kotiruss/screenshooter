@@ -1,7 +1,7 @@
 import threading
 import tkinter as tk
 
-import logger as L
+from src.core import logger as L
 
 from .ocr_engine import is_available, recognize_text, unload_ocr
 from .ocr_window import OCRResultWindow

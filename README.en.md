@@ -118,13 +118,13 @@ An Inno Setup template is available at `packaging\installer.iss`.
 ## Project layout
 
 ```text
-main.py                 entry point, main window, tray
+src/main.py             entry point, main window, tray
+src/version.py          application version
+src/core/               paths, settings, logging, screen capture, hotkeys
+src/overlay/            selection overlay and annotation editor
 bootstrap.py            Python discovery, .venv, dependency installation
-capture.py              screen capture, saving, clipboard
-hotkeys.py              global Win32 hotkeys
-settings.py, paths.py   configuration and portable data paths
-single_instance.py      single-instance guard
-overlay/                selection overlay and annotation editor
+launcher/               version and update launcher
+scripts/                development helper scripts
 tests/                  pytest suite
 packaging/              PyInstaller and Inno Setup
 ```
