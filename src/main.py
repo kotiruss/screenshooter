@@ -1,6 +1,14 @@
 import os
 import sys
 
+# Запуск файлом (python src/main.py) ставит в sys.path каталог src, поэтому пакет
+# "src" не находится. Корень проекта добавляем сами: код должен работать и как
+# модуль (python -m src.main), и как файл, который запускает лаунчер.
+if __package__ in (None, ""):
+    _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if _ROOT not in sys.path:
+        sys.path.insert(0, _ROOT)
+
 from src import version
 
 MIN_PYTHON = version.MIN_PYTHON
@@ -534,6 +542,9 @@ def _log_thread_exception(args):
 
 
 def main():
+    if "--version" in sys.argv[1:]:
+        print(version.__version__)
+        return
     sys.excepthook = lambda t, v, tb: L.exception(
         f"Необработанная ошибка: {t!r}: {v}"
     )
