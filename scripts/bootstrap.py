@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 
 # Скрипт лежит в scripts/, данные и .venv — в корне проекта. Корень добавляем
 # в sys.path, чтобы импортировать пакет src при запуске из любого каталога.
@@ -32,7 +33,53 @@ APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
 
-from src import version  # noqa: E402
+RELEASES_URL = "https://github.com/kotiruss/screenshooter/releases"
+
+
+def report_incomplete_copy(exc):
+    """Понятный отчёт вместо голого traceback, когда папка скопирована не целиком.
+
+    Типичные случаи: распакован только архив без src/, файлы разных версий
+    лежат в одной папке или запускается копия, из которой удалили каталоги.
+    """
+    text = traceback.format_exc()
+    try:
+        log_dir = os.path.join(APP_DIR, "logs")
+        os.makedirs(log_dir, exist_ok=True)
+        with open(os.path.join(log_dir, "setup.log"), "a", encoding="utf-8") as f:
+            stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+            f.write("[%s] ЗАПУСК НЕВОЗМОЖЕН: папка программы неполная\n" % stamp)
+            f.write(text + "\n")
+    except Exception:
+        pass
+
+    module = getattr(exc, "name", None) or "src"
+    lines = [
+        "",
+        "[ОШИБКА] Папка программы неполная: не найден модуль %r." % module,
+        "Скорее всего, архив распакован частично, либо в одной папке лежат",
+        "файлы разных версий.",
+        "",
+        "Что делать:",
+        "  1. Скачайте последний архив: " + RELEASES_URL,
+        "  2. Распакуйте его в новую пустую папку.",
+        "  3. Запустите start.bat уже оттуда; старую папку с новой не смешивайте.",
+        "",
+        "Полный traceback записан в logs\\setup.log",
+        "",
+    ]
+    for line in lines:
+        try:
+            print(line, flush=True)
+        except Exception:
+            pass
+    return 2
+
+
+try:
+    from src import version  # noqa: E402
+except ModuleNotFoundError as exc:
+    sys.exit(report_incomplete_copy(exc))
 
 VENV_DIR = os.path.join(APP_DIR, ".venv")
 VENV_PY = os.path.join(VENV_DIR, "Scripts", "python.exe")
